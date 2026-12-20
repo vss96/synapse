@@ -28,6 +28,7 @@ describe("viewer local files", () => {
       (doc) => doc.activityLog.push(JSON.parse('{"timestamp":"not-a-date","message":"x"}')),
       (doc) => doc.activityLog.push(JSON.parse(`{"timestamp":"${timestamp}","message":"x","status":{"toString":0}}`)),
       (doc) => doc.activityLog.push(JSON.parse(`{"timestamp":"${timestamp}","message":"x","status":"done"}`)),
+      (doc) => doc.activityLog.push(JSON.parse(`{"timestamp":"${timestamp}","message":"x","removedIds":"n_1"}`)),
     ];
     for (const breakIt of bad) expect(isMindmapDocument(tweaked(breakIt))).toBe(false);
     expect(isMindmapDocument(tweaked((doc) => doc.activityLog.push({ timestamp, message: "x", status: "blocked" })))).toBe(true);

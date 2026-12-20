@@ -59,8 +59,14 @@ export function entryStatus(entry: ActivityEntry, legacy = true): TaskStatus | u
   return status !== undefined && isTaskStatus(status) ? status : undefined;
 }
 
-/** A remove_node entry: the nodes it removed are gone from the map. */
-const isRemoval = (entry: ActivityEntry) => !entry.nodeId && entry.message.startsWith('Removed node "');
+/**
+ * The nodes a remove_node entry took off the map. Entries written before they listed them don't say, so
+ * for those it's every node that's gone now: a guess that's right unless several removals followed.
+ */
+function removedBy(entry: ActivityEntry, gone: (nodeId: string) => boolean, open: Iterable<string>): string[] {
+  if (entry.removedIds) return entry.removedIds;
+  return !entry.nodeId && entry.message.startsWith('Removed node "') ? [...open].filter(gone) : [];
+}
 
 const KIND_OF: Record<TaskStatus, MarkKind> = { in_progress: "started", completed: "completed", blocked: "blocked", planned: "other" };
 
@@ -108,8 +114,8 @@ export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
     for (const t of tasks) if (t.status === "blocked" && !changed.has(t.id)) blockedSince.set(t.id, start);
   }
   for (const { entry, at, status } of entries) {
-    // Removing a task ends its blocked time. The entry doesn't say which nodes went, but they're gone now.
-    if (isRemoval(entry)) for (const nodeId of [...blockedSince.keys()]) if (!labels.has(nodeId)) close(nodeId, at);
+    // Removing a task ends its blocked time.
+    for (const nodeId of removedBy(entry, (id) => !labels.has(id), [...blockedSince.keys()])) close(nodeId, at);
     if (!status || !entry.nodeId) continue;
     close(entry.nodeId, at);
     if (status === "blocked") blockedSince.set(entry.nodeId, at);

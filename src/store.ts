@@ -30,7 +30,7 @@ const MAX_ACTIVITY = 100;
  * if it has none its oldest entry: the watcher can write hundreds in minutes, which would push out the
  * session's history.
  */
-export function recordActivity(doc: MindmapDocument, message: string, extra?: { nodeId?: NodeId; file?: string; status?: TaskStatus }): void {
+export function recordActivity(doc: MindmapDocument, message: string, extra?: { nodeId?: NodeId; file?: string; status?: TaskStatus; removedIds?: NodeId[] }): void {
   doc.activityLog.unshift({ timestamp: now(), message, ...extra });
   if (doc.activityLog.length <= MAX_ACTIVITY) return;
   const oldestFileEvent = doc.activityLog.map(isFileEvent).lastIndexOf(true);

@@ -57,7 +57,11 @@ const isLink = (value: unknown, nodes: Record<string, unknown>): boolean =>
 const isTimestamp = (value: unknown): value is string => isString(value) && !Number.isNaN(Date.parse(value));
 
 const isActivity = (value: unknown): boolean =>
-  isObject(value) && isTimestamp(value.timestamp) && isString(value.message) && (value.status === undefined || (isString(value.status) && isTaskStatus(value.status)));
+  isObject(value) &&
+  isTimestamp(value.timestamp) &&
+  isString(value.message) &&
+  (value.status === undefined || (isString(value.status) && isTaskStatus(value.status))) &&
+  (value.removedIds === undefined || (Array.isArray(value.removedIds) && value.removedIds.every(isString)));
 
 export function isMindmapDocument(value: unknown): value is MindmapDocument {
   if (!isObject(value) || !isString(value.id) || !isString(value.title) || !isObject(value.nodes)) return false;

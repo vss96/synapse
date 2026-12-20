@@ -111,7 +111,15 @@ describe("sessionTimeline", () => {
     expect(t.marks.map((m) => m.at)).toEqual([ms(0), ms(10), ms(10)]);
   });
 
-  it("ends a task's blocked time when it's removed", () => {
+  it("ends a task's blocked time at the removal that took it, when there were several", () => {
+    const removal = (minute: number, ids: string[]): ActivityEntry => ({ timestamp: at(minute), message: 'Removed node "x" (1 node(s))', removedIds: ids.map((id) => NodeId.parse(id)) });
+    const doc = session([[0, "Created"], [2, "blocked b", "b", "blocked"]]);
+    doc.activityLog.unshift(removal(9, ["b"]), removal(5, ["gone_earlier"]));
+    Reflect.deleteProperty(doc.nodes, "b");
+    expect(sessionTimeline(doc, ms(30)).blocked).toEqual([{ from: ms(2), to: ms(9), nodeId: "b" }]);
+  });
+
+  it("ends a task's blocked time when it's removed, in a log written before removals listed their nodes", () => {
     const doc = session([[0, "Created"], [2, "blocked b", "b", "blocked"], [5, 'Removed node "Task B" (1 node(s))']]);
     Reflect.deleteProperty(doc.nodes, "b");
     expect(sessionTimeline(doc, ms(30)).blocked).toEqual([{ from: ms(2), to: ms(5), nodeId: "b" }]);

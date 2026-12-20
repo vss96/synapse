@@ -168,6 +168,7 @@ describe("MCP tools integration", () => {
     assert.equal(parentId && afterRemove.nodes[parentId], undefined);
     assert.equal(childId && afterRemove.nodes[childId], undefined, "descendants go too");
     assert.equal(childrenOf(afterRemove).length, 0);
+    assert.deepEqual(afterRemove.activityLog[0]?.removedIds?.slice().sort(), [parentId, childId].sort(), "the entry lists what went");
 
     assert.match(await ok("list_mindmaps"), new RegExp(doc.id));
     assert.match(await ok("delete_mindmap", { mindmapId: doc.id }), /deleted/);

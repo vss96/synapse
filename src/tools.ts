@@ -712,7 +712,7 @@ const removeNode = defineTool({
       doc.links = doc.links.filter((l) => !removed.has(l.from) && !removed.has(l.to));
 
       const summary = `Removed node "${node.label}" (${removed.size} node(s))`;
-      store.recordActivity(doc, summary);
+      store.recordActivity(doc, summary, { removedIds: [...removed] });
       return { mindmapId: doc.id, summary };
     }),
 });
