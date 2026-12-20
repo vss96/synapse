@@ -805,6 +805,44 @@ describe("viewer page", () => {
       expect(page.document.body.classList.contains("overview-open")).toBe(false);
     });
 
+    it("opens a session when the link to the overview is cleared", async () => {
+      const page = openViewer({ docs: [plan("mm_one")], hash: "#overview" });
+      await page.settle();
+      page.window.location.hash = "";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.window.location.hash).toBe("#mm_one");
+      expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_one");
+    });
+
+    it("drops #overview from the link when it closes with no session to go to", async () => {
+      const page = openViewer({ docs: [], hash: "#overview" });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.window.location.hash).not.toBe("#overview");
+    });
+
+    it("stays on the board when the session it remembers is deleted from the list", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      // Only archived sessions offer Delete.
+      const page = openViewer({ docs: [one, two], items: [listItem(one, { archivedAt: one.updatedAt }), listItem(two)], hash: "#mm_one" });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      page.click("#archived-toggle");
+      const del = '.session-item[data-session-id="mm_one"] [data-action="delete"]';
+      page.click(del);
+      await new Promise((resolve) => setTimeout(resolve, 520)); // a second click this soon would be a double-click
+      page.click(del);
+      await page.settle();
+      expect(page.server.items.map((s): string => s.id)).toEqual(["mm_two"]);
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      expect(page.window.location.hash).toBe("#overview");
+    });
+
     it("doesn't leave the board when a session updates", async () => {
       const page = openViewer({ docs: [], hash: "#overview" });
       await page.settle();
@@ -906,6 +944,58 @@ describe("viewer page", () => {
       page.click('.agent-card[data-session-id="mm_one"]');
       await page.settle();
       expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
+    });
+
+    it("keeps changes that arrived behind the overview unseen when you go elsewhere", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+
+      page.click('.agent-card[data-session-id="mm_two"]');
+      await page.settle();
+      page.window.dispatchEvent(new page.window.Event("pagehide"));
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+      page.click('.session-item[data-session-id="mm_one"] .session-title-text');
+      await page.settle();
+      expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
+    });
+
+    it("clears the marks when another tab catches up", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click('.session-item[data-session-id="mm_two"] .session-title-text');
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+
+      // Another tab saw it all, which this one hears about as a storage event.
+      const key = "synapse.seen.mm_one";
+      page.window.localStorage.setItem(key, JSON.stringify({ at: next.updatedAt, nodes: {} }));
+      page.window.dispatchEvent(new page.window.StorageEvent("storage", { key }));
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(false);
+    });
+
+    it("doesn't take back what another tab has seen when this one saves", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const later = new Date(Date.parse(one.updatedAt) + 3_600_000).toISOString();
+      // Another tab saw a newer copy without this one hearing of it.
+      page.window.localStorage.setItem("synapse.seen.mm_one", JSON.stringify({ at: later, nodes: {} }));
+      page.click("#mark-seen-btn");
+      page.window.dispatchEvent(new page.window.Event("pagehide"));
+      expect(JSON.parse(page.window.localStorage.getItem("synapse.seen.mm_one") ?? "{}")).toEqual({ at: later, nodes: {} });
     });
   });
 });

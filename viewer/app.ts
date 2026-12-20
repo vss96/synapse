@@ -15,7 +15,7 @@ import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
 import { onRender, render, state, unseenCards } from "./state.js";
-import { markAllSeen } from "./seen-store.js";
+import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
 import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
 import { toast } from "./toast.js";
@@ -43,7 +43,7 @@ function updateSessionName(doc: MindmapDocument | null) {
   name.title = text;
   updateTabTitle();
   const badge = byId("local-badge");
-  badge.hidden = !state.localFile;
+  badge.hidden = !state.localFile || state.overview;
   badge.title = state.localFile ? `${state.localFile}, opened from disk. It isn't live and isn't in the session list.` : "";
 }
 
@@ -122,6 +122,12 @@ document.addEventListener("keydown", (e) => {
 
 // What you had on screen counts as seen once you leave, by closing or reloading the tab too.
 window.addEventListener("pagehide", leaveSession);
+
+// Catching up in another tab (one opened from the overview, say) clears the dots in this one too.
+onSeenElsewhere(() => {
+  renderSessions();
+  render();
+});
 
 // Keep the cards' "5m ago" current while nothing else redraws them.
 setInterval(() => {

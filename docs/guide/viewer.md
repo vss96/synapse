@@ -110,7 +110,8 @@ The viewer remembers, in your browser, what each session looked like when you la
 - **Catch up N**, in the controls, goes to the card that changed longest ago of those you haven't seen and opens it in the Inspector. Press it again, or press <kbd>n</kbd>, for the next one. It shows only while there's something to catch up on.
 - Selecting a card any other way also counts as seeing it.
 - **✓** beside it marks every card as seen.
-- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen.
+- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
+- Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
 
 ## Find on the map
 
