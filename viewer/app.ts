@@ -3,16 +3,21 @@
 import { isTask, CHANGE_KINDS as KIND_ORDER } from "../src/model/kinds.js";
 import { aggregateFiles } from "../src/model/file-stats.js";
 import type { MindmapDocument } from "../src/model/schema.js";
-import { setViewMode } from "./canvas.js";
+import { setViewMode, showNode } from "./canvas.js";
 import { saveCollapsed } from "./collapse.js";
 import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
 import { byId, errorMessage, serverJson } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
-import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, loadMindmap, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
-import { renderSidebar } from "./sidebar.js";
-import { onRender, render, state } from "./state.js";
+import { attentionChange, tabTitle } from "./agent-lanes.js";
+import { notify } from "./notify.js";
+import { renderOverview } from "./overview.js";
+import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
+import { renderSidebar, updateTabUI } from "./sidebar.js";
+import { onRender, render, state, unseenCards } from "./state.js";
+import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
+import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
 import { toast } from "./toast.js";
 
@@ -24,14 +29,22 @@ interface SyncGitResponse {
 
 const APP_TITLE = document.title;
 
+/** The browser tab names the open session (or the overview), and counts the sessions that need you. */
+function updateTabTitle() {
+  const doc = state.currentDoc;
+  const base = state.overview ? `Overview – Synapse` : doc ? `${doc.title} – Synapse` : APP_TITLE;
+  document.title = tabTitle(base, state.sessions);
+}
+
 /** Names the open session in the header and on the browser tab. */
 function updateSessionName(doc: MindmapDocument | null) {
   const name = byId("session-name");
-  name.textContent = doc?.title ?? "";
-  name.title = doc?.title ?? "";
-  document.title = doc ? `${doc.title} – Synapse` : APP_TITLE;
+  const text = state.overview ? "Overview: every session" : (doc?.title ?? "");
+  name.textContent = text;
+  name.title = text;
+  updateTabTitle();
   const badge = byId("local-badge");
-  badge.hidden = !state.localFile;
+  badge.hidden = !state.localFile || state.overview;
   badge.title = state.localFile ? `${state.localFile}, opened from disk. It isn't live and isn't in the session list.` : "";
 }
 
@@ -41,7 +54,8 @@ function updateHeaderProgress(doc: MindmapDocument | null) {
   const txt = byId("progress-text");
   const filesTabBtn = byId("tab-files-btn");
 
-  if (!doc) {
+  // The overview is about every session, so one session's progress would mislead there.
+  if (!doc || state.overview) {
     wrap.style.display = "none";
     filesTabBtn.textContent = "Changes (0)";
     return;
@@ -72,6 +86,55 @@ function updateFoldButton(doc: MindmapDocument | null) {
   foldBtn.toggleAttribute("disabled", !doc || (!anyFolded && finishedBranches(doc).length === 0));
 }
 
+const catchUpBtn = byId("catch-up-btn");
+const markSeenBtn = byId("mark-seen-btn");
+
+/** The catch-up buttons show only while something changed since you last looked. */
+function updateCatchUp() {
+  const count = unseenCards().length;
+  catchUpBtn.hidden = count === 0;
+  markSeenBtn.hidden = count === 0;
+  catchUpBtn.textContent = `Catch up ${count}`;
+  catchUpBtn.setAttribute("aria-label", `Go to the next of ${count} card${count === 1 ? "" : "s"} that changed since you last looked`);
+}
+
+/** Go to the card that changed longest ago of those you haven't seen, and show it in the Inspector. */
+function catchUp() {
+  const next = unseenCards()[0];
+  if (!next) return;
+  state.activeTab = "inspector";
+  updateTabUI();
+  openSidebar();
+  showNode(next.id);
+}
+
+catchUpBtn.onclick = catchUp;
+markSeenBtn.onclick = () => {
+  if (!state.currentDoc || !state.currentId) return;
+  markAllSeen(state.currentDoc);
+  render();
+};
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+  if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !state.overview) catchUp();
+});
+
+// What you had on screen counts as seen once you leave, by closing or reloading the tab too.
+window.addEventListener("pagehide", leaveSession);
+
+// Catching up in another tab (one opened from the overview, say) clears the dots in this one too.
+onSeenElsewhere(() => {
+  renderSessions();
+  render();
+});
+
+// Keep the cards' "5m ago" current while nothing else redraws them.
+setInterval(() => {
+  if (state.currentDoc && !state.overview && document.visibilityState === "visible") render();
+}, 60_000);
+
 foldBtn.onclick = () => {
   const doc = state.currentDoc;
   if (!doc) return;
@@ -83,6 +146,8 @@ foldBtn.onclick = () => {
 onRender(() => {
   const doc = state.currentDoc;
   document.body.classList.toggle("no-session", !doc);
+  document.body.classList.toggle("overview-open", state.overview);
+  renderOverview();
   syncGitBtn.disabled = !state.currentId;
   legend.dataset.view = state.viewMode;
   updateSessionName(doc);
@@ -90,6 +155,7 @@ onRender(() => {
   renderSidebar(doc);
   renderMap(doc);
   updateFoldButton(doc); // after the map: drawing it can unfold a branch for the agent's new task
+  updateCatchUp();
   updateMapSearchCount(doc);
 });
 
@@ -104,7 +170,24 @@ byId("legend-kinds").innerHTML = KIND_ORDER.map(
   (k) => `<span class="kind-tally ${toneClass(k)}" title="${CHANGE_KINDS[k].label}">${CHANGE_KINDS[k].glyph} ${k}</span>`,
 ).join("");
 
+onSessionsChange(updateTabTitle);
+
 byId("refresh-btn").onclick = reloadSessions;
+
+/** Tell someone about a session they aren't looking at that just got blocked or finished. */
+function announce(event: Extract<ViewerEvent, { type: "mindmap_updated" }>) {
+  const before = state.sessions.find((s) => s.id === event.id);
+  const change = attentionChange(before, event.item);
+  if (!change) return;
+  const open = () => void selectSession(event.id);
+  // A tab in the background can't show the open session either, so the desktop hears about every one.
+  const what = change.kind === "blocked" ? `Blocked${change.task ? `: ${change.task}` : ""}` : "Finished every task";
+  if (notify(event.item.title, what, `synapse:${event.id}`, open)) return;
+  if (event.id === state.currentId && !state.overview) return;
+  const title = `“${event.item.title}”`;
+  const message = change.kind === "blocked" ? `${title} is blocked${change.task ? `: ${change.task}` : ""}` : `${title} finished every task`;
+  toast(message, { error: change.kind === "blocked", action: { label: "Open", run: open } });
+}
 
 syncGitBtn.onclick = async () => {
   syncGitBtn.disabled = true;
@@ -165,11 +248,12 @@ function connectSSE() {
         reconnecting = true;
         return;
       }
+      if (payload.type === "mindmap_updated") announce(payload);
       applyToSessions(payload);
       if (payload.type === "mindmap_deleted" && payload.id === state.currentId) await leaveDeletedSession();
       // Only reload the canvas for the session being viewed; a file that can't be read isn't opened.
       if (payload.type !== "mindmap_updated") return;
-      if (!state.currentId && !state.localFile) await selectSession(payload.id, { replace: true });
+      if (!state.currentId && !state.localFile && !state.overview) await selectSession(payload.id, { replace: true });
       else if (payload.id === state.currentId) await fetchMindmapById(state.currentId);
     } catch {
       // ignore malformed event

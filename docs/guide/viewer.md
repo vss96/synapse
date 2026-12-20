@@ -12,10 +12,34 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 
 | Area | What it shows |
 |---|---|
-| Header | The sessions toggle (☰), the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
+| Header | The sessions toggle (☰), the **Overview** button, the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
 | Left: Sessions | Every mindmap, grouped by repository or as one list, most recently updated first |
 | Center: canvas | The plan tree and/or the code mental model |
 | Right: sidebar | The **Inspector**, **Changes**, and **Activity** tabs |
+
+## Overview
+
+Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Sessions that aren't archived are sorted into four lanes:
+
+| Lane | Sessions |
+|---|---|
+| **Needs you** | With a blocked task. The card shows the task and the start of its notes, which usually say why |
+| **Working** | With a task in progress that changed in the last day |
+| **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
+| **Done** | With every task completed |
+
+Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+
+The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
+
+### When a session needs you
+
+You don't have to watch the overview to notice a stuck agent:
+
+- When a session you aren't looking at gets a blocked task, a message names the session and the task, with an **Open** button. A message also says when one finishes its last task.
+- The browser tab counts the sessions that are blocked, for example **(2 blocked) Synapse**, so you can see it from another tab.
+- A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
+- For notifications on your desktop, click the bell (🔕) in the header and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. Click the bell (🔔) again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the bell.
 
 ## Sessions
 
@@ -59,7 +83,7 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
-Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
+Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
 
 The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
 
@@ -73,11 +97,22 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **Fit**: show the whole map.
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
+- **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
 - **?**: show or hide the legend.
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
+
+## What changed since you last looked
+
+The viewer remembers, in your browser, what each session looked like when you last left it. When you come back, every card the agent changed since then has a blue dot in its top right corner, and so do the cards that change while you watch. A session that changed since you left it has a blue dot and a bold title in the session list and on the overview. A session you have never opened in this browser has no dots: everything in it would be new.
+
+- **Catch up N**, in the controls, goes to the card that changed longest ago of those you haven't seen and opens it in the Inspector. Press it again, or press <kbd>n</kbd>, for the next one. It shows only while there's something to catch up on.
+- Selecting a card any other way also counts as seeing it.
+- **✓** beside it marks every card as seen.
+- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
+- Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
 
 ## Find on the map
 
@@ -106,6 +141,8 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 | Key | Where | What it does |
 |---|---|---|
 | <kbd>/</kbd> | Anywhere | Go to the find box |
+| <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
+| <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |

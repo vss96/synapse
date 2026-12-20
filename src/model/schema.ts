@@ -219,6 +219,12 @@ export interface MindmapListItem {
   blockedTasks: number;
   /** Label of the most recently updated in-progress task. */
   activeTask?: string;
+  /** Label of the most recently updated blocked task. */
+  blockedTask?: string;
+  /** That blocked task's notes, usually why it's blocked, cut to a bounded length. */
+  blockedNote?: string;
+  /** The newest activity entry's message, cut to a bounded length. */
+  lastActivity?: string;
   fileCount: number;
   /** How many of those files an agent logged, rather than the workspace watcher picking them up. */
   loggedFileCount: number;
