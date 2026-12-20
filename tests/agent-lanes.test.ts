@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MindmapId, type MindmapListItem } from "../src/model/schema.js";
-import { attentionChange, laneOf, sessionsByLane, tabTitle } from "../viewer/agent-lanes.js";
+import { ALL_SESSIONS, attentionChange, filterOverview, laneOf, needsYou, parseOverviewFilter, sessionsByLane, tabTitle } from "../viewer/agent-lanes.js";
 import { IDLE_AFTER_MS } from "../viewer/session-filter.js";
 
 const UPDATED = "2026-10-30T12:00:00.000Z";
@@ -61,5 +61,42 @@ describe("tab title", () => {
     expect(tabTitle("Synapse", [session("mm_a")])).toBe("Synapse");
     const blocked = [session("mm_a", { blockedTasks: 2 }), session("mm_b", { blockedTasks: 1 }), session("mm_c", { blockedTasks: 1, archivedAt: UPDATED })];
     expect(tabTitle("Synapse", blocked)).toBe("(2 blocked) Synapse");
+  });
+});
+
+describe("filtering the board", () => {
+  const LATER = "2026-10-30T12:05:00.000Z";
+  const looked = { at: UPDATED, nodes: {} };
+
+  it("counts blocked sessions, and finished ones you haven't looked at since, as needing you", () => {
+    expect(needsYou(session("mm_a", { blockedTasks: 1 }), looked)).toBe(true);
+    expect(needsYou(session("mm_a", { completedTasks: 2 }), undefined)).toBe(true);
+    expect(needsYou(session("mm_a", { completedTasks: 2, updatedAt: LATER }), looked)).toBe(true);
+    expect(needsYou(session("mm_a", { completedTasks: 2 }), looked)).toBe(false);
+    expect(needsYou(session("mm_a", { activeTask: "Doing" }), undefined)).toBe(false);
+  });
+
+  it("keeps one repository's sessions, or those outside any", () => {
+    const items = [
+      session("mm_app", { repoPath: "/code/app", workspacePath: "/code/app-wt" }),
+      session("mm_lib", { workspacePath: "/code/lib" }),
+      session("mm_none"),
+    ];
+    const ids = (repo: string | null) => filterOverview(items, { repo, needsMe: false }, () => undefined).map((s): string => s.id);
+    expect(ids("/code/app")).toEqual(["mm_app"]);
+    expect(ids("/code/lib")).toEqual(["mm_lib"]);
+    expect(ids("")).toEqual(["mm_none"]);
+    expect(ids(null)).toEqual(["mm_app", "mm_lib", "mm_none"]);
+  });
+
+  it("combines the repository with needing you", () => {
+    const items = [session("mm_a", { repoPath: "/a", blockedTasks: 1 }), session("mm_b", { repoPath: "/a" }), session("mm_c", { repoPath: "/c", blockedTasks: 1 })];
+    expect(filterOverview(items, { repo: "/a", needsMe: true }, () => looked).map((s): string => s.id)).toEqual(["mm_a"]);
+  });
+
+  it("reads a stored filter back, or shows everything", () => {
+    expect(parseOverviewFilter({ repo: "/a", needsMe: true })).toEqual({ repo: "/a", needsMe: true });
+    expect(parseOverviewFilter({ repo: 3, needsMe: "yes" })).toEqual(ALL_SESSIONS);
+    expect(parseOverviewFilter(null)).toEqual(ALL_SESSIONS);
   });
 });

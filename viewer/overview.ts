@@ -1,10 +1,10 @@
 /** The overview board: every session's agent at a glance, in lanes by what it needs from you. */
 
 import type { MindmapListItem } from "../src/model/schema.js";
-import { LANES, LANE_LABELS, sessionsByLane } from "./agent-lanes.js";
+import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml } from "./dom.js";
-import { repoName, worktreeName } from "./session-groups.js";
+import { groupSessions, repoName, worktreeName } from "./session-groups.js";
 import { sessionHash } from "./session-link.js";
 import { LIVE_WINDOW_MS, closeOverview, onSessionsChange, openOverview, selectSession } from "./sessions.js";
 import { changedSince } from "./seen.js";
@@ -14,6 +14,44 @@ import { timeAgo } from "./time.js";
 
 const board = byId("overview");
 const overviewBtn = byId("overview-btn");
+
+const FILTER_KEY = "synapse.overviewFilter";
+
+function storedFilter(): OverviewFilter {
+  try {
+    return parseOverviewFilter(JSON.parse(localStorage.getItem(FILTER_KEY) ?? "null"));
+  } catch {
+    return ALL_SESSIONS; // storage blocked or a damaged record
+  }
+}
+
+let filter = storedFilter();
+
+function setFilter(next: OverviewFilter) {
+  filter = next;
+  try {
+    localStorage.setItem(FILTER_KEY, JSON.stringify(filter));
+  } catch {
+    // Storage blocked or full: the filter lasts until the page is closed.
+  }
+  renderOverview();
+}
+
+/** Above the lanes: which repository, and whether to show only the sessions that need you. */
+function filtersHtml(shown: number, total: number) {
+  const repos = groupSessions(state.sessions).filter((g) => g.items.every((s) => !s.archivedAt));
+  const options = [`<option value="" ${filter.repo === null ? "selected" : ""}>All repositories (${total})</option>`]
+    .concat(repos.map((g) => `<option value="repo:${escXml(g.key)}" title="${escXml(g.hint)}" ${filter.repo === g.key ? "selected" : ""}>${escXml(g.name)} (${g.items.length})</option>`))
+    .join("");
+  const filtered = filter.repo !== null || filter.needsMe;
+  const needing = filterOverview(state.sessions.filter((s) => !s.archivedAt), { repo: filter.repo, needsMe: true }, seenOf).length;
+  return `
+    <div class="overview-filters" role="group" aria-label="Filter the board">
+      <label class="overview-repo">Repository <select data-overview-repo data-focus="overview-repo">${options}</select></label>
+      <button class="secondary overview-needs-me" data-overview-needs-me data-focus="overview-needs-me" aria-pressed="${filter.needsMe}" title="Only blocked sessions, and finished ones you haven't looked at since">Needs me (${needing})</button>
+      ${filtered ? `<span class="overview-shown">${shown} of ${total} sessions</span>` : ""}
+    </div>`;
+}
 
 function cardHtml(s: MindmapListItem, nowMs: number) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
@@ -41,15 +79,25 @@ export function renderOverview(): void {
   overviewBtn.setAttribute("aria-pressed", String(state.overview));
   if (!state.overview) return;
   const nowMs = Date.now();
-  const lanes = sessionsByLane(state.sessions, nowMs);
-  const total = LANES.reduce((n, lane) => n + lanes[lane].length, 0);
-  if (total === 0) {
+  const active = state.sessions.filter((s) => !s.archivedAt);
+  if (active.length === 0) {
     setHtml(board, `<div class="overview-empty">No sessions yet. When an agent calls <code>create_mindmap</code>, it shows up here.</div>`);
+    return;
+  }
+  // A repository with no sessions left shows everything rather than an empty board.
+  if (filter.repo !== null && !active.some((s) => repoKey(s) === filter.repo)) filter = { ...filter, repo: null };
+  const shown = filterOverview(active, filter, seenOf);
+  const lanes = sessionsByLane(shown, nowMs);
+  if (shown.length === 0) {
+    setHtml(
+      board,
+      `${filtersHtml(0, active.length)}<div class="overview-empty">${filter.needsMe ? "Nothing needs you right now." : "No sessions match."} <button class="link-button" data-overview-all data-focus="overview-all">Show every session</button></div>`,
+    );
     return;
   }
   setHtml(
     board,
-    `<div class="overview-lanes">${LANES.map(
+    `${filtersHtml(shown.length, active.length)}<div class="overview-lanes">${LANES.map(
       (lane) => `
       <section class="overview-lane lane-${lane}" aria-label="${escXml(LANE_LABELS[lane].title)}">
         <h2 title="${escXml(LANE_LABELS[lane].hint)}">${escXml(LANE_LABELS[lane].title)} <span class="overview-count">${lanes[lane].length}</span></h2>
@@ -61,8 +109,16 @@ export function renderOverview(): void {
 
 onSessionsChange(renderOverview);
 
+board.addEventListener("change", (e) => {
+  if (!(e.target instanceof HTMLSelectElement) || e.target.dataset.overviewRepo === undefined) return;
+  const { value } = e.target;
+  setFilter({ ...filter, repo: value.startsWith("repo:") ? value.slice("repo:".length) : null });
+});
+
 board.addEventListener("click", (e) => {
   if (!(e.target instanceof Element)) return;
+  if (e.target.closest("[data-overview-needs-me]")) return setFilter({ ...filter, needsMe: !filter.needsMe });
+  if (e.target.closest("[data-overview-all]")) return setFilter(ALL_SESSIONS);
   const card = e.target.closest<HTMLElement>(".agent-card");
   // Opening a card in a new tab or window is the browser's job.
   if (!card || e.metaKey || e.ctrlKey || e.shiftKey) return;
