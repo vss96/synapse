@@ -51,6 +51,7 @@ viewer/
   sidebar.ts       The Inspector, Changes and Activity tabs
   sessions.ts      The session list, and opening sessions
   overview.ts      The overview board of every session
+  notify.ts        Desktop notifications, behind the bell in the header
   find.ts          The find box
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session

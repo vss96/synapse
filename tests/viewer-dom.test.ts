@@ -27,6 +27,8 @@ interface Notifications {
   /** What the browser answers when the page asks. */
   answer?: NotificationPermission;
   shown: { title: string; body?: string; tag?: string; click: () => void }[];
+  /** The page may not make notifications itself, as on Chrome for Android. */
+  refuse?: boolean;
 }
 
 interface Server {
@@ -67,6 +69,7 @@ function openViewer({ docs, items, unreadable = [], hash = "", notifications }: 
       }
       onclick: (() => void) | null = null;
       constructor(title: string, options?: { body?: string; tag?: string }) {
+        if (notifications?.refuse) throw new TypeError("Illegal constructor");
         notifications?.shown.push({ title, ...options, click: () => this.onclick?.() });
       }
       close() {}
@@ -983,6 +986,52 @@ describe("viewer page", () => {
       await page.settle();
       expect(bell(page)?.getAttribute("aria-pressed")).toBe("false");
       expect(page.document.querySelector(".toast.error")?.textContent).toContain("site settings");
+    });
+
+    it("stays off without a complaint when the prompt is dismissed, and the bell turns them off again", async () => {
+      const notifications: Notifications = { permission: "default", answer: "default", shown: [] };
+      const page = openViewer({ docs: [plan("mm_one")], notifications });
+      await page.settle();
+      page.click("#notify-btn");
+      await page.settle();
+      expect(bell(page)?.getAttribute("aria-pressed")).toBe("false");
+      expect(page.document.querySelector(".toast")).toBeNull();
+
+      notifications.answer = "granted";
+      page.click("#notify-btn");
+      await page.settle();
+      expect(bell(page)?.getAttribute("aria-pressed")).toBe("true");
+      page.click("#notify-btn");
+      await page.settle();
+      expect(bell(page)?.getAttribute("aria-pressed")).toBe("false");
+      expect(page.window.localStorage.getItem("synapse.notify")).toBe("0");
+    });
+
+    it("turns off when the browser takes permission back", async () => {
+      const notifications: Notifications = { permission: "default", answer: "granted", shown: [] };
+      const two = plan("mm_two");
+      const page = openViewer({ docs: [plan("mm_one"), two], notifications });
+      await page.settle();
+      page.click("#notify-btn");
+      await page.settle();
+      notifications.permission = "denied";
+      page.window.dispatchEvent(new page.window.Event("focus"));
+      expect(bell(page)?.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("still shows the update when the browser won't make a notification", async () => {
+      const notifications: Notifications = { permission: "granted", shown: [], refuse: true };
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two], notifications });
+      await page.settle();
+      page.click("#notify-btn");
+      await page.settle();
+      expect(bell(page)?.getAttribute("aria-pressed")).toBe("true");
+      hide(page);
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { blockedTasks: 1, blockedTask: "Second" }) });
+      await page.settle();
+      expect(page.row("mm_two")?.querySelector(".session-task.blocked")?.textContent).toContain("Second");
+      expect(page.document.querySelector(".toast")?.textContent).toContain("is blocked: Second");
     });
   });
 });

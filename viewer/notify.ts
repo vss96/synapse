@@ -36,12 +36,20 @@ async function toggle() {
   if (permission === "granted") {
     setEnabled(true);
     toast("You'll get a desktop notification when an agent is blocked or finishes while this tab is in the background");
-  } else {
+  } else if (permission === "denied") {
     toast("Notifications are blocked for this page. Allow them in your browser's site settings, then click the bell again.", { error: true });
   }
+  // Otherwise the prompt was dismissed without an answer: they stay off, and the bell can ask again.
+}
+
+/** Permission taken away in the browser's site settings turns them off here too. */
+function sync() {
+  if (enabled && api()?.permission !== "granted") setEnabled(false);
 }
 
 bell.addEventListener("click", () => void toggle());
+document.addEventListener("visibilitychange", sync);
+window.addEventListener("focus", sync);
 update();
 
 /**
@@ -49,9 +57,16 @@ update();
  * message on the page says the same. `tag` replaces an earlier notification about the same session.
  */
 export function notify(title: string, body: string, tag: string, open: () => void): boolean {
+  sync();
   const notifications = api();
-  if (!enabled || !notifications || notifications.permission !== "granted" || document.visibilityState === "visible") return false;
-  const n = new notifications(title, { body, tag });
+  if (!enabled || !notifications || document.visibilityState === "visible") return false;
+  let n: Notification;
+  try {
+    n = new notifications(title, { body, tag });
+  } catch {
+    // Some browsers (Chrome on Android) only notify through a service worker: the page says it instead.
+    return false;
+  }
   n.onclick = () => {
     window.focus();
     open();
