@@ -43,6 +43,8 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The map is laid out with the root in the middle, branches growing to both sides. */
+  centered: boolean;
 }
 
 /** File lists are rendered this many rows at a time: a session can have thousands. */
@@ -69,6 +71,7 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  centered: false,
 };
 
 /** Back to an unfiltered first page, for a different list of files. */

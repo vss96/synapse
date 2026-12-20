@@ -8,7 +8,7 @@ import { nodeBoxes, placeCamera, setSceneSize, showNode, svgEl } from "./canvas.
 import { expandTo, toggleCollapsed } from "./collapse.js";
 import { STATUS_LABELS, TYPE_BADGES, nodeChanges, tallyChanges, tallySvg, toneClass } from "./display.js";
 import { byId, escXml, setHtml } from "./dom.js";
-import { ROOT, latestActiveTask, layoutTree, type ViewMode } from "./layout.js";
+import { ROOT, latestActiveTask, layoutTree, type Side, type ViewMode } from "./layout.js";
 import { routeBounds, routeLinks } from "./link-routing.js";
 import { openSidebar } from "./panels.js";
 import { updateTabUI } from "./sidebar.js";
@@ -73,16 +73,17 @@ function cardName(node: MindmapNode, title: string) {
   return [title, TYPE_BADGES[node.type] ? node.type.replace("_", " ") : "", isTask(node) ? node.status.replace("_", " ") : ""].filter(Boolean).join(", ");
 }
 
-/** The pill on a branch's right edge: folds it, or says how many cards it's hiding. */
-function foldPillHtml(right: number, centerY: number, hidden: number) {
+/** The pill on the edge a branch grows from (the right, or the left on the centered layout's left side): folds it, or says how many cards it's hiding. */
+function foldPillHtml(box: { x: number; w: number }, side: Side, centerY: number, hidden: number) {
   const label = hidden ? `+${hidden}` : "−";
   const w = hidden ? 14 + label.length * 6 : 16;
   const title = hidden ? `Unfold ${hidden} hidden card${hidden === 1 ? "" : "s"}` : "Fold this branch";
+  const x = side === 1 ? box.x + box.w - 3 : box.x + 3 - w;
   return `
     <g class="fold-pill ${hidden ? "folded" : ""}">
       <title>${title}</title>
-      <rect x="${right - 3}" y="${centerY - 8}" width="${w}" height="16" rx="8" ry="8"/>
-      <text x="${right - 3 + w / 2}" y="${centerY}">${label}</text>
+      <rect x="${x}" y="${centerY - 8}" width="${w}" height="16" rx="8" ry="8"/>
+      <text x="${x + w / 2}" y="${centerY}">${label}</text>
     </g>`;
 }
 
@@ -110,7 +111,7 @@ export function renderMap(doc: MindmapDocument | null): void {
   followActiveTask(doc);
 
   const nodes = doc.nodes;
-  const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed);
+  const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed, { centered: state.centered });
   if (!layout) {
     svg.innerHTML = "";
     return;
@@ -165,7 +166,9 @@ export function renderMap(doc: MindmapDocument | null): void {
       const cp = positions.get(cid);
       const childNode = nodes[cid];
       if (!cp || !childNode || inGrid.has(cid)) continue;
-      edges += edgePath(edgeClass([childNode]), px + p.w, py, cp.x + OFX, cp.y + OFY);
+      // From the side of the parent facing the child, to the child's side facing back.
+      const left = cp.side === -1;
+      edges += edgePath(edgeClass([childNode]), left ? px : px + p.w, py, cp.x + OFX + (left ? cp.w : 0), cp.y + OFY);
     }
 
     // Determine node classes
@@ -238,7 +241,7 @@ export function renderMap(doc: MindmapDocument | null): void {
         ${selected ? `<rect class="node-select-ring" x="${px - 5}" y="${topY - 5}" width="${p.w + 10}" height="${p.h + 10}"/>` : ""}
         <rect class="node-rect" x="${px}" y="${topY}" width="${p.w}" height="${p.h}"/>
         ${innerContent}
-        ${hiddenCards === undefined ? "" : foldPillHtml(px + p.w, py, hiddenCards)}
+        ${hiddenCards === undefined ? "" : foldPillHtml({ x: px, w: p.w }, p.side ?? 1, py, hiddenCards)}
       </g>`;
   }
 
@@ -246,7 +249,8 @@ export function renderMap(doc: MindmapDocument | null): void {
     const p = positions.get(g.parent);
     if (!p) continue;
     const members = g.members.flatMap((id) => nodes[id] ?? []);
-    edges += edgePath(edgeClass(members), p.x + OFX + p.w, p.y + OFY, g.x + OFX, g.y + OFY + g.h / 2);
+    const left = g.side === -1;
+    edges += edgePath(edgeClass(members), p.x + OFX + (left ? 0 : p.w), p.y + OFY, g.x + OFX + (left ? g.w : 0), g.y + OFY + g.h / 2);
     gridEls += `<rect class="node-grid" x="${g.x + OFX}" y="${g.y + OFY}" width="${g.w}" height="${g.h}"/>`;
   }
 
@@ -348,8 +352,17 @@ function cardByArrow(doc: MindmapDocument, node: MindmapNode, key: string): stri
   // As drawn: the layout puts the plan above the mental model, whichever came first.
   const boxOf = (id: string) => nodeBoxes.get(id) ?? { x: 0, y: 0 };
   const drawn = (ids: readonly string[]) => ids.filter((id) => nodeBoxes.has(id)).sort((a, b) => boxOf(a).y - boxOf(b).y || boxOf(a).x - boxOf(b).x);
-  if (key === "ArrowRight") return drawn(node.children)[0];
-  if (key === "ArrowLeft") return node.parent ?? undefined;
+  // Away from the root goes to the children: rightward, or leftward on the centered layout's left side.
+  const centerX = (id: string) => {
+    const box = nodeBoxes.get(id);
+    return box ? box.x + box.w / 2 : 0;
+  };
+  const onLeft = (id: string) => centerX(id) < centerX(ROOT);
+  if (key === "ArrowRight" || key === "ArrowLeft") {
+    const towardLeft = key === "ArrowLeft";
+    if (node.type === "root") return drawn(node.children.filter((id) => onLeft(id) === towardLeft))[0];
+    return onLeft(node.id) === towardLeft ? drawn(node.children)[0] : (node.parent ?? undefined);
+  }
   const siblings = drawn(node.parent === null ? [] : (doc.nodes[node.parent]?.children ?? []));
   return siblings[siblings.indexOf(node.id) + (key === "ArrowDown" ? 1 : -1)];
 }

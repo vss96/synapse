@@ -61,7 +61,9 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
 
-The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
+The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
+
+Click **↔ Centered** in the controls to put the root in the middle instead, with branches on both sides of it. In the split view the plan grows to the right and the code mental model to the left. Otherwise the branches are shared between the two sides by height, the first ones on the right, each side still reading top to bottom. Arrow keys follow the drawing: on the left side, <kbd>←</kbd> goes to a card's children and <kbd>→</kbd> to its parent, and from the root <kbd>←</kbd> goes to the left side. The viewer remembers the layout you picked. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
 
 A card with children has a small pill on its right edge. Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while anything is folded. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
 
@@ -70,6 +72,7 @@ Flow links run between the cards, and their labels sit in the gaps between colum
 Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming centers on the cursor and follows how far you scroll, so a trackpad zooms as smoothly as a mouse wheel. Scrolling sideways doesn't zoom. Pinching a trackpad zooms the canvas the same way in Chrome, Edge, and Firefox. In Safari, a pinch zooms the whole page instead. The controls at the bottom right are:
 
 - **− / +**: zoom around the middle of the canvas.
+- **↔ Centered**: lay the map out around the root (see above).
 - **Fit**: show the whole map.
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
