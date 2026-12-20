@@ -13,6 +13,8 @@ interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { keys: [["?"]], where: "Anywhere", what: "Show or hide these shortcuts" },
   { keys: [["/"]], where: "Anywhere", what: "Go to the find box" },
+  { keys: [["o"]], where: "Anywhere", what: "Show or hide the overview of every session" },
+  { keys: [["n"]], where: "Anywhere", what: "Go to the next card that changed since you last looked" },
   { keys: [["⌥", "↑"], ["⌥", "↓"]], where: "Anywhere", what: "Previous or next session" },
   { keys: [["]"]], where: "Anywhere", what: "Show or hide the side panel" },
   { keys: [["Esc"]], where: "Anywhere", what: "Close the session drawer, or clear a file or change-kind highlight" },
