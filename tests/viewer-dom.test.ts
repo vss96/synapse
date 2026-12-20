@@ -1135,7 +1135,8 @@ describe("viewer page", () => {
       page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { blockedTasks: 1, blockedTask: "Second" }) });
       await page.settle();
       expect(page.row("mm_two")?.querySelector(".session-task.blocked")?.textContent).toContain("Second");
-      expect(page.document.querySelector(".toast")?.textContent).toContain("is blocked: Second");
+      // Turning them on said so first; the update's message comes after it.
+      expect([...page.document.querySelectorAll(".toast")].map((el) => el.textContent).join("\n")).toContain("is blocked: Second");
     });
   });
 });
