@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MindmapId, NodeId, ROOT_ID, Timestamp, type MindmapDocument, type MindmapListItem, type MindmapNode } from "../src/model/schema.js";
-import { changedSince, parseSeen, seeNode, seenAll, unseenNodes } from "../viewer/seen.js";
+import { changedSince, mergeSeen, parseSeen, seeNode, seenAll, unseenNodes } from "../viewer/seen.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const T = (minute: number) => Timestamp.parse(`2026-10-30T12:${String(minute).padStart(2, "0")}:00.000Z`);
@@ -63,5 +63,31 @@ describe("what's new since you last looked", () => {
     expect(parseSeen({ nodes: {} })).toBeUndefined();
     expect(parseSeen(null)).toBeUndefined();
     expect(parseSeen("x")).toBeUndefined();
+  });
+
+  it("drops times that aren't times, so they can't hide every later change", () => {
+    expect(parseSeen({ at: "oops", nodes: {} })).toBeUndefined();
+    expect(parseSeen({ at: T(1), nodes: { n_a: "oops", n_b: T(2) } })).toEqual({ at: T(1), nodes: { n_b: T(2) } });
+  });
+
+  it("copes with a card named like something every object has", () => {
+    const doc = session();
+    addChild(doc, { type: "task", label: "odd", id: "toString" }).updatedAt = T(6);
+    expect(ids(doc, { at: T(3), nodes: {} })).toEqual(["n_mid", "toString", "n_new"]);
+  });
+
+  it("leaves the record alone when the card was already seen as it is", () => {
+    const doc = session();
+    const seen = seeNode(doc, { at: T(3), nodes: {} }, node(doc, "n_mid"));
+    expect(seeNode(doc, seen, node(doc, "n_mid"))).toBe(seen);
+    expect(seeNode(doc, seen, node(doc, "n_old"))).toBe(seen);
+  });
+
+  it("combines what two tabs have seen without either taking the other's back", () => {
+    const older = { at: T(3), nodes: { n_mid: T(5), n_new: T(4) } };
+    const newer = { at: T(4), nodes: { n_new: T(8) } };
+    expect(mergeSeen(older, newer)).toEqual({ at: T(4), nodes: { n_mid: T(5), n_new: T(8) } });
+    expect(mergeSeen(newer, older)).toEqual(mergeSeen(older, newer));
+    expect(mergeSeen(older, { at: T(9), nodes: {} })).toEqual({ at: T(9), nodes: {} });
   });
 });

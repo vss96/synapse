@@ -26,7 +26,8 @@ export function seenAll(doc: MindmapDocument): Seen {
 
 /** When the card was last seen as it was: on its own, or with everything else. */
 function seenSince(seen: Seen, node: MindmapNode): string {
-  const own = seen.nodes[node.id];
+  // Own entries only: a card ID can name something every object inherits, such as `toString`.
+  const own = Object.hasOwn(seen.nodes, node.id) ? seen.nodes[node.id] : undefined;
   return own !== undefined && isNewer(own, seen.at) ? own : seen.at;
 }
 
@@ -39,7 +40,7 @@ export function unseenNodes(doc: MindmapDocument, seen: Seen): MindmapNode[] {
 
 /** `seen` with this card seen as it is now. Once no card is left to see, it all folds into `at`. */
 export function seeNode(doc: MindmapDocument, seen: Seen, node: MindmapNode): Seen {
-  if (!isNewer(node.updatedAt, seen.at)) return seen;
+  if (!isNewer(node.updatedAt, seenSince(seen, node))) return seen;
   const next = { at: seen.at, nodes: { ...seen.nodes, [node.id]: node.updatedAt } };
   return unseenNodes(doc, next).length === 0 ? seenAll(doc) : next;
 }
@@ -47,12 +48,28 @@ export function seeNode(doc: MindmapDocument, seen: Seen, node: MindmapNode): Se
 /** Whether a session changed after you last saw it. Sessions you've never opened don't count: all of it would be new. */
 export const changedSince = (s: MindmapListItem, seen: Seen | undefined): boolean => seen !== undefined && isNewer(s.updatedAt, seen.at);
 
-/** Reads a stored record back, or nothing for one that isn't valid. */
+/**
+ * Both records combined: whatever either one has seen counts as seen. Two tabs share the browser's
+ * storage, and one that saw less must not take back what the other saw.
+ */
+export function mergeSeen(a: Seen, b: Seen): Seen {
+  const at = isNewer(b.at, a.at) ? b.at : a.at;
+  const nodes: Record<string, string> = {};
+  for (const [id, time] of [...Object.entries(a.nodes), ...Object.entries(b.nodes)]) {
+    const kept = Object.hasOwn(nodes, id) ? nodes[id] : undefined;
+    if (isNewer(time, at) && (kept === undefined || isNewer(time, kept))) nodes[id] = time;
+  }
+  return { at, nodes };
+}
+
+const isTimestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/** Reads a stored record back, or nothing for one that isn't valid. Times that aren't times are dropped. */
 export function parseSeen(value: unknown): Seen | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const at: unknown = Reflect.get(value, "at");
   const nodes: unknown = Reflect.get(value, "nodes");
-  if (typeof at !== "string") return undefined;
+  if (!isTimestamp(at)) return undefined;
   const entries = typeof nodes === "object" && nodes !== null ? Object.entries(nodes) : [];
-  return { at, nodes: Object.fromEntries(entries.filter((e): e is [string, string] => typeof e[1] === "string")) };
+  return { at, nodes: Object.fromEntries(entries.filter((e): e is [string, string] => isTimestamp(e[1]))) };
 }

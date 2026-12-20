@@ -2,11 +2,12 @@
 
 import { aggregateFiles, isAutoDetected, isFileEvent, touchChanges, type AggregatedFile } from "../src/model/file-stats.js";
 import { isChangeKind, isTask } from "../src/model/kinds.js";
-import type { CodeChange, FileTouch, MindmapDocument, MindmapNode } from "../src/model/schema.js";
+import type { CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
 import { revealHighlighted, showNode } from "./canvas.js";
 import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
+import { nowNext } from "./now-next.js";
 import { matchingFile } from "./search.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state } from "./state.js";
 import { dayLabel } from "./time.js";
@@ -153,6 +154,27 @@ function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
   `;
 }
 
+/** One task in the Now / Next summary: a button that shows it on the map, with its notes when they say why. */
+function nowNextRow(task: TaskNode, label: string, showNotes: boolean) {
+  return `
+    <button class="link-item now-next-item ${toneClass(task.status)}" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
+      <span class="link-item-line"><span class="now-next-label">${escXml(label)}</span> ${escXml(task.label)}</span>
+      ${showNotes && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
+    </button>`;
+}
+
+/** Where the session stands: what's blocked and why, what the agent is doing, and what's next. */
+function nowNextHtml(doc: MindmapDocument): string {
+  const { blocked, working, next, done } = nowNext(doc);
+  if (done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
+  const rows = [
+    ...blocked.map((t) => nowNextRow(t, "✖ Blocked", true)),
+    ...working.map((t) => nowNextRow(t, "◐ Now", false)),
+    ...(next ? [nowNextRow(next, "○ Next", false)] : []),
+  ];
+  return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
+}
+
 function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
   const findHit = matchingFile(node, state.mapQuery);
   const rows = node.files.map((f): FileRow => ({ path: f.path, autoDetected: isAutoDetected(f), html: () => fileItemHtml(f, { findHit: f.path === findHit }) }));
@@ -173,6 +195,8 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
         <button class="copy-id" data-copy="${escXml(node.id)}" data-focus="copy-id" title="Copy this ID, to point an agent at the node">ID: <code>${escXml(node.id)}</code> ⧉</button>
       </div>
     </div>
+
+    ${node.type === "root" ? nowNextHtml(doc) : ""}
 
     ${
       node.notes

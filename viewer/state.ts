@@ -96,16 +96,28 @@ export function selectNode(id: string): void {
   if (id !== state.selectedNodeId) resetFileList();
   state.selectedNodeId = id;
   state.highlightedFilePath = null;
+  const doc = openSessionDoc();
+  const node = doc ? nodeById(doc, id) : undefined;
+  const seen = doc ? seenOf(doc.id) : undefined;
+  if (!doc || !node || !seen) return;
+  const next = seeNode(doc, seen, node);
+  if (next !== seen) saveSeen(doc.id, next);
+}
+
+/**
+ * The open session's map, if it's the one on screen. While another session loads, the previous map
+ * stays up, and what's seen of one must not be measured or saved against the other.
+ */
+function openSessionDoc(): MindmapDocument | undefined {
   const doc = state.currentDoc;
-  const node = doc && state.currentId ? nodeById(doc, id) : undefined;
-  const seen = state.currentId ? seenOf(state.currentId) : undefined;
-  if (doc && node && seen) saveSeen(doc.id, seeNode(doc, seen, node));
+  return doc && state.currentId && doc.id === state.currentId ? doc : undefined;
 }
 
 /** The open session's cards changed since you last saw them, oldest change first. None for a file from disk. */
 export function unseenCards(): MindmapNode[] {
-  const seen = state.currentId ? seenOf(state.currentId) : undefined;
-  return state.currentDoc && seen ? unseenNodes(state.currentDoc, seen) : [];
+  const doc = openSessionDoc();
+  const seen = doc ? seenOf(doc.id) : undefined;
+  return doc && seen ? unseenNodes(doc, seen) : [];
 }
 
 let draw = () => {};

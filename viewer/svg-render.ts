@@ -243,7 +243,7 @@ export function renderMap(doc: MindmapDocument | null): void {
         <title>${escXml(node.notes ? `${title}\n\n${node.notes}` : title)}</title>
         ${selected ? `<rect class="node-select-ring" x="${px - 5}" y="${topY - 5}" width="${p.w + 10}" height="${p.h + 10}"/>` : ""}
         <rect class="node-rect" x="${px}" y="${topY}" width="${p.w}" height="${p.h}"/>
-        ${unseen.has(id) ? `<circle class="node-unseen-dot" cx="${px + p.w - 10}" cy="${topY + 10}" r="4"><title>Changed since you last looked</title></circle>` : ""}
+        ${unseen.has(id) ? `<circle class="node-unseen-dot" cx="${px + p.w - 6}" cy="${topY + 6}" r="3.5"><title>Changed since you last looked</title></circle>` : ""}
         ${innerContent}
         ${hiddenCards === undefined ? "" : foldPillHtml(px + p.w, py, hiddenCards)}
       </g>`;

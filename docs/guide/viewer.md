@@ -111,7 +111,8 @@ The viewer remembers, in your browser, what each session looked like when you la
 - **Catch up N**, in the controls, goes to the card that changed longest ago of those you haven't seen and opens it in the Inspector. Press it again, or press <kbd>n</kbd>, for the next one. It shows only while there's something to catch up on.
 - Selecting a card any other way also counts as seeing it.
 - **✓** beside it marks every card as seen.
-- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen.
+- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
+- Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
 
 ## Find on the map
 
@@ -157,6 +158,7 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 
 Click a node to inspect it. The Inspector shows:
 
+- **Now / Next**, on the session's root card only: where the session stands. It lists the blocked tasks with their notes, which usually say why, then the tasks in progress, then **Next**, the first planned task in the plan's order. A phase is left out when one of its steps is listed, and once every task is completed it says so. Click a row to go to that task.
 - The node's parents, as links up to the root.
 - The label, type, status, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
 - **Agent Thinking / Notes**: the node's `notes`.

@@ -25,8 +25,12 @@ export type ViewerEvent =
 
 type SessionEvent = Exclude<ViewerEvent, { type: "connected" }>;
 
-/** Leaving the open session: everything it showed has been seen. */
+/**
+ * Leaving the open session: everything it showed has been seen. Not from the overview: the session
+ * was seen as the overview opened, and updates since then arrived behind the board, unseen.
+ */
 export function leaveSession(): void {
+  if (state.overview) return;
   if (state.currentDoc && state.currentId === state.currentDoc.id) markAllSeen(state.currentDoc);
 }
 
@@ -184,13 +188,14 @@ async function archiveSessions(ids: readonly string[]) {
   const title = ids[0] && ids.length === 1 ? `“${titleOf(ids[0])}”` : `${ids.length} sessions`;
   const archived = await postArchived(ids, true);
   if (archived.length === 0) return;
-  if (next && open && archived.includes(open)) await selectSession(next);
+  // From the overview, stay on the board: the session it remembers can change without opening one.
+  if (next && open && archived.includes(open) && !state.overview) await selectSession(next);
   toast(`Archived ${archived.length === ids.length ? title : `${archived.length} of ${ids.length} sessions`}`, {
     action: {
       label: "Undo",
       run: async () => {
         const restored = await postArchived(archived, false);
-        if (open && restored.includes(open)) await selectSession(open);
+        if (open && restored.includes(open) && !state.overview) await selectSession(open);
       },
     },
   });
@@ -201,7 +206,7 @@ async function deleteSession(id: string) {
   try {
     const res = await fetch(`/api/mindmaps/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!res.ok) throw new Error(serverJson<{ error?: string }>(await res.text()).error ?? `HTTP ${res.status}`);
-    if (next) await selectSession(next);
+    if (next && !state.overview) await selectSession(next);
     toast(`Deleted ${id}`);
   } catch (err) {
     toast(`Could not delete the session: ${errorMessage(err)}`, { error: true });
@@ -434,7 +439,11 @@ export async function selectSession(id: string | undefined, { replace = false } 
 async function followUrl() {
   if (isOverviewHash(location.hash)) return setOverview(true);
   const id = sessionIdFromHash(location.hash);
-  if (id === state.currentId) return setOverview(false);
+  if (id === state.currentId) {
+    // The page opened on the overview, so no session was open behind it: open one rather than nothing.
+    if (!id && state.overview && !state.localFile) return closeOverview({ replace: true });
+    return setOverview(false);
+  }
   const known = () => state.sessions.some((s) => s.id === id);
   if (id && !known()) await refreshSessions();
   if (known()) await showSession(id);
@@ -460,11 +469,12 @@ export function openOverview(): void {
 }
 
 /** Back to the session that was open before the overview, or the most recent one if none was. */
-export async function closeOverview(): Promise<void> {
+export async function closeOverview({ replace = false } = {}): Promise<void> {
   if (!state.overview) return;
   const id = state.currentId || (state.sessions.find((s) => !s.archivedAt) ?? state.sessions[0])?.id;
-  if (id) await selectSession(id);
-  else setOverview(false);
+  if (id) return selectSession(id, { replace });
+  history.replaceState(null, "", sessionHash(""));
+  setOverview(false);
 }
 
 // Back and Forward fire both; a pasted link fires hashchange.
