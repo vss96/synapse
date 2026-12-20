@@ -677,6 +677,9 @@
   .catch-up:not([disabled]) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); }
   .controls [hidden] { display: none; }
 
+  /* What a blocked task is waiting on. */
+  .node-meta-text.node-blocked-note { fill: color-mix(in srgb, var(--c-blocked) var(--tone-text), var(--text)); font-weight: 500; }
+
   .node-meta-text {
     fill: var(--muted);
     font-size: 10.5px;
