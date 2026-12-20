@@ -362,11 +362,17 @@ describe("viewer page", () => {
     };
     const point = (page: ReturnType<typeof openViewer>, type: "pointerenter" | "pointerleave") => list(page).dispatchEvent(new page.window.Event(type));
     /** An update that makes `id` the newest session, under a new title. */
+    /** Sessions updated at the same moment, so the list keeps the server's order for them however fast they were made. */
+    function tie<T extends MindmapDocument[]>(...docs: T): T {
+      const at = now();
+      for (const doc of docs) doc.updatedAt = at;
+      return docs;
+    }
     const touch = (page: ReturnType<typeof openViewer>, doc: MindmapDocument) =>
       page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc, { title: "Touched", updatedAt: new Date(Date.now() + 60_000).toISOString() }) });
 
     it("keeps rows where they are while the pointer is over the list, then applies the order", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       point(page, "pointerenter");
@@ -380,7 +386,7 @@ describe("viewer page", () => {
     });
 
     it("keeps groups in place too", async () => {
-      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const [one, two] = tie(plan("mm_one"), plan("mm_two"));
       const page = openViewer({ docs: [one, two], items: [listItem(one, inRepo("a")), listItem(two, inRepo("b"))] });
       await page.settle();
       point(page, "pointerenter");
@@ -392,7 +398,7 @@ describe("viewer page", () => {
     });
 
     it("holds the Recent view and adds a new session at the end", async () => {
-      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const [one, two] = tie(plan("mm_one"), plan("mm_two"));
       const page = openViewer({ docs: [one, two] });
       await page.settle();
       page.click("#recent-toggle");
@@ -409,7 +415,7 @@ describe("viewer page", () => {
     });
 
     it("keeps holding after the sessions are read again, as they are after archiving a row", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       point(page, "pointerenter");
@@ -420,9 +426,7 @@ describe("viewer page", () => {
     });
 
     it("holds while a row has keyboard focus, through redraws, until focus leaves the list", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
-      // Tied, so the list keeps the server's order for them however fast the fixtures were made.
-      one.updatedAt = two.updatedAt;
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       const link = page.row("mm_two")?.querySelector("a");
