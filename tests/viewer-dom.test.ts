@@ -751,4 +751,18 @@ describe("viewer page", () => {
       expect(page.document.querySelector("[data-toggle-auto]")?.hasAttribute("disabled")).toBe(true);
     });
   });
+
+  describe("now / next", () => {
+    it("says on the session's Inspector what's happening and what's next, and goes there", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const rows = [...page.document.querySelectorAll(".now-next-item")].map((el) => [el.getAttribute("data-jump-node"), el.querySelector(".now-next-label")?.textContent]);
+      expect(rows).toEqual([["mm_one_phase", "◐ Now"], ["mm_one_first", "○ Next"]]);
+
+      page.click('.now-next-item[data-jump-node="mm_one_first"]');
+      await page.settle();
+      expect(page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id")).toBe("mm_one_first");
+      expect(page.document.querySelector(".now-next-item")).toBeNull(); // only the session's own card has it
+    });
+  });
 });
