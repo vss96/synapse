@@ -387,6 +387,35 @@ describe("MCP tools integration", () => {
     ]);
   });
 
+  it("records the statuses that create_mindmap and map_architecture set, for the timeline", async () => {
+    const created = await docFrom("create_mindmap", {
+      title: "Set elsewhere",
+      initialPlan: [{ label: "Going", status: "in_progress", children: [{ label: "Stuck", status: "blocked" }] }, { label: "Later" }],
+    });
+    const logged = (doc: MindmapDocument) => [...doc.activityLog].reverse().map((e) => [e.message, e.status ?? "-"]);
+    assert.deepEqual(logged(created), [
+      ['Created mindmap "Set elsewhere"', "-"],
+      ['Started task "Going"', "in_progress"],
+      ['Task "Stuck" marked blocked', "blocked"],
+    ]);
+
+    const stuck = Object.values(created.nodes).find((n) => n.label === "Stuck");
+    assert.ok(stuck);
+    const mapped = await docFrom("map_architecture", {
+      mindmapId: created.id,
+      nodes: [
+        { key: stuck.id, label: "Stuck", type: "task", status: "in_progress" },
+        { key: "new", label: "New step", type: "task", status: "completed" },
+        { key: "idea", label: "Idea", type: "task" },
+      ],
+    });
+    assert.deepEqual(logged(mapped).slice(3).map(([message, status]) => [message?.split(":")[0], status]), [
+      ["Mapped HLD mental model", "-"],
+      ['Started task "Stuck"', "in_progress"],
+      ['Task "New step" marked completed', "completed"],
+    ]);
+  });
+
   it("keeps every change when calls on one mindmap overlap", async () => {
     const repoDir = await mkdtemp(path.join(os.tmpdir(), "synapse-git-test-"));
     try {

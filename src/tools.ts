@@ -123,6 +123,16 @@ function statusFor(type: ChildNodeType, status: TaskStatus | undefined, label: s
   return status;
 }
 
+/**
+ * Log a task's status when a tool sets it without saying so in its own entry, so the session timeline
+ * sees it: a task that starts out in progress, or one map_architecture changes.
+ */
+function recordStatus(doc: MindmapDocument, node: MindmapNode): void {
+  if (!isTask(node)) return;
+  const message = node.status === "in_progress" ? `Started task "${node.label}"` : `Task "${node.label}" marked ${node.status}`;
+  store.recordActivity(doc, message, { nodeId: node.id, status: node.status });
+}
+
 const isDescendant = (doc: MindmapDocument, id: NodeId, ancestor: NodeId): boolean => {
   for (let cur = doc.nodes[id]; cur && cur.type !== "root"; cur = doc.nodes[cur.parent]) {
     if (cur.parent === ancestor) return true;
@@ -246,6 +256,8 @@ const createMindmap = defineTool({
         attachChild(doc, createChild({ ...sub, status: statusFor(sub.type, sub.status, sub.label), parent: step.id }));
       }
     }
+    // Planned is where every task starts; anything else is a status change the timeline should show.
+    for (const node of Object.values(doc.nodes)) if (isTask(node) && node.status !== "planned") recordStatus(doc, node);
 
     await store.save(doc);
     if (collectsWorkspaceChanges(doc)) ensureWorkspaceWatcher(doc.id, doc.workspacePath);
@@ -458,6 +470,7 @@ const mapArchitecture = defineTool({
       };
 
       const placed: [item: (typeof input.nodes)[number], id: NodeId][] = [];
+      const changed: MindmapNode[] = [];
       for (const item of input.nodes) {
         const existingId = resolve(item.key);
         const status = statusFor(item.type, item.status, item.label);
@@ -467,14 +480,17 @@ const mapArchitecture = defineTool({
           if (item.type !== node.type) node = retype(node, item.type);
           node.label = item.label;
           if (item.notes !== undefined) node.notes = item.notes;
+          const before = isTask(node) ? node.status : undefined;
           if (status && isTask(node)) node.status = status;
           upsertFileTouches(node, files);
           doc.nodes[node.id] = node;
+          if (isTask(node) && node.status !== before) changed.push(node);
           byKey.set(item.key, node.id);
           placed.push([item, node.id]);
         } else {
           const node = createChild({ ...item, status, files, parent: container.id });
           attachChild(doc, node);
+          if (isTask(node) && node.status !== "planned") changed.push(node);
           byKey.set(item.key, node.id);
           placed.push([item, node.id]);
         }
@@ -498,6 +514,7 @@ const mapArchitecture = defineTool({
 
       const summary = `Mapped HLD mental model: ${input.nodes.length} node(s), ${linkCount} flow link(s)`;
       store.recordActivity(doc, summary, { nodeId: container.id });
+      for (const node of changed) recordStatus(doc, node);
       const nodes = [...byKey].map(([key, id]) => ({ key, ...ref(getNode(doc, id)) }));
       return { mindmapId: doc.id, summary, containerId: container.id, nodes };
     }),
