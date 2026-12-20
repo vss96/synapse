@@ -49,11 +49,15 @@ const UPDATED_WITH_STATUS = /^Updated node ".*" → (\w+)(?:, moved under ".*")?
 /**
  * The status an entry set its task to. Entries record it since it was added to the log; with `legacy`,
  * entries written before then are recognized by the messages the server writes for status changes.
+ * `label`, the task's label now, settles where the label ends in a message whose label could pass for a
+ * status change, such as `Ship" → blocked`.
  */
-export function entryStatus(entry: ActivityEntry, legacy = true): TaskStatus | undefined {
+export function entryStatus(entry: ActivityEntry, legacy = true, label?: string): TaskStatus | undefined {
   if (entry.status) return entry.status;
   if (!legacy || !entry.nodeId) return undefined;
   if (entry.message.startsWith('Started task "')) return "in_progress";
+  const named = label === undefined ? undefined : `Updated node "${label}"`;
+  if (named && entry.message.startsWith(named) && !entry.message.startsWith(`${named} → `)) return undefined;
   const match = /^Task ".*" marked (\w+)$/.exec(entry.message) ?? UPDATED_WITH_STATUS.exec(entry.message);
   const status = match?.[1];
   return status !== undefined && isTaskStatus(status) ? status : undefined;
@@ -78,7 +82,8 @@ export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
   let latest = -Infinity;
   const entries = log.map((entry, i) => {
     latest = Math.max(latest, Date.parse(entry.timestamp));
-    return { entry, at: latest, status: entryStatus(entry, firstRecorded === -1 || i < firstRecorded) };
+    const label = entry.nodeId && Object.hasOwn(doc.nodes, entry.nodeId) ? doc.nodes[entry.nodeId]?.label : undefined;
+    return { entry, at: latest, status: entryStatus(entry, firstRecorded === -1 || i < firstRecorded, label) };
   });
   const first = entries[0]?.at;
   const last = Math.max(Date.parse(doc.updatedAt), ...entries.map((e) => e.at));

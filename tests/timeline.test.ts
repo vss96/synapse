@@ -39,6 +39,10 @@ describe("entryStatus", () => {
     expect(entryStatus(entry('Updated node "Ship" → blocked"'))).toBeUndefined();
     expect(entryStatus(entry('Updated node "Say "hi"" → completed, removed 2 file touch(es)'))).toBe("completed");
     expect(entryStatus(entry('Started task "Ship it"'), false)).toBeUndefined();
+    // A notes-only update to a task whose label reads like a status change and a move.
+    const odd = 'Ship" → blocked, moved under "Plan';
+    expect(entryStatus(entry(`Updated node "${odd}"`), true, odd)).toBeUndefined();
+    expect(entryStatus(entry(`Updated node "${odd}" → completed`), true, odd)).toBe("completed");
   });
 
   it("finds no status in other entries", () => {
