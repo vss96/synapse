@@ -31,7 +31,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Element", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
+  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -749,6 +749,90 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#file-filter")).toBe(box);
       expect(page.document.querySelectorAll(".file-item").length).toBe(3);
       expect(page.document.querySelector("[data-toggle-auto]")?.hasAttribute("disabled")).toBe(true);
+    });
+  });
+
+  describe("overview board", () => {
+    const lane = (page: ReturnType<typeof openViewer>, name: string) =>
+      [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));
+
+    it("opens from a link without opening a session, and a card opens its session", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const items = [listItem(one, { activeTask: "First" }), listItem(two, { blockedTasks: 1, blockedTask: "Second", blockedNote: "Needs a key" })];
+      const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      expect(page.server.requests.some((r) => r.startsWith("GET /api/mindmaps/"))).toBe(false);
+      expect(lane(page, "blocked")).toEqual(["mm_two"]);
+      expect(lane(page, "working")).toEqual(["mm_one"]);
+      expect(page.document.querySelector(".lane-blocked")?.textContent).toContain("Needs a key");
+
+      page.click('.agent-card[data-session-id="mm_two"]');
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
+    });
+
+    it("toggles with its button and the o key, and comes back to the session that was open", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#overview");
+      expect(page.document.querySelector("#overview-btn")?.getAttribute("aria-pressed")).toBe("true");
+
+      page.press("body", "o");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_one");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+
+      page.window.location.hash = "#overview";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      page.window.location.hash = "#mm_one";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+    });
+
+    it("doesn't leave the board when a session updates", async () => {
+      const page = openViewer({ docs: [], hash: "#overview" });
+      await page.settle();
+      expect(page.document.querySelector("#overview")?.textContent).toContain("No sessions yet");
+      const doc = plan("mm_new");
+      page.server.docs.push(doc);
+      page.emit({ type: "mindmap_updated", id: "mm_new", item: listItem(doc, { activeTask: "First" }) });
+      await page.settle();
+      expect(page.window.location.hash).toBe("#overview");
+      expect(lane(page, "working")).toEqual(["mm_new"]);
+    });
+  });
+
+  describe("sessions that need you", () => {
+    it("says when another session gets blocked, with a way to open it, and counts it on the tab", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { blockedTasks: 1, blockedTask: "Second" }) });
+      await page.settle();
+      expect(page.document.querySelector(".toast")?.textContent).toContain("“Session mm_two” is blocked: Second");
+      expect(page.document.title).toStartWith("(1 blocked) ");
+      expect(page.row("mm_two")?.querySelector(".session-task.blocked")?.textContent).toContain("Second");
+
+      page.click(".toast button");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("stays quiet about the session on screen", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(one, { blockedTasks: 1 }) });
+      await page.settle();
+      expect(page.document.querySelector(".toast")).toBeNull();
     });
   });
 });

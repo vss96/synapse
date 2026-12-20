@@ -10,7 +10,9 @@ import { byId, errorMessage, serverJson } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
-import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, loadMindmap, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
+import { attentionChange, tabTitle } from "./agent-lanes.js";
+import { renderOverview } from "./overview.js";
+import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import { renderSidebar } from "./sidebar.js";
 import { onRender, render, state } from "./state.js";
 import { renderMap } from "./svg-render.js";
@@ -24,12 +26,20 @@ interface SyncGitResponse {
 
 const APP_TITLE = document.title;
 
+/** The browser tab names the open session (or the overview), and counts the sessions that need you. */
+function updateTabTitle() {
+  const doc = state.currentDoc;
+  const base = state.overview ? `Overview – Synapse` : doc ? `${doc.title} – Synapse` : APP_TITLE;
+  document.title = tabTitle(base, state.sessions);
+}
+
 /** Names the open session in the header and on the browser tab. */
 function updateSessionName(doc: MindmapDocument | null) {
   const name = byId("session-name");
-  name.textContent = doc?.title ?? "";
-  name.title = doc?.title ?? "";
-  document.title = doc ? `${doc.title} – Synapse` : APP_TITLE;
+  const text = state.overview ? "Overview: every session" : (doc?.title ?? "");
+  name.textContent = text;
+  name.title = text;
+  updateTabTitle();
   const badge = byId("local-badge");
   badge.hidden = !state.localFile;
   badge.title = state.localFile ? `${state.localFile}, opened from disk. It isn't live and isn't in the session list.` : "";
@@ -83,6 +93,8 @@ foldBtn.onclick = () => {
 onRender(() => {
   const doc = state.currentDoc;
   document.body.classList.toggle("no-session", !doc);
+  document.body.classList.toggle("overview-open", state.overview);
+  renderOverview();
   syncGitBtn.disabled = !state.currentId;
   legend.dataset.view = state.viewMode;
   updateSessionName(doc);
@@ -104,7 +116,19 @@ byId("legend-kinds").innerHTML = KIND_ORDER.map(
   (k) => `<span class="kind-tally ${toneClass(k)}" title="${CHANGE_KINDS[k].label}">${CHANGE_KINDS[k].glyph} ${k}</span>`,
 ).join("");
 
+onSessionsChange(updateTabTitle);
+
 byId("refresh-btn").onclick = reloadSessions;
+
+/** Tell someone about a session they aren't looking at that just got blocked or finished. */
+function announce(event: Extract<ViewerEvent, { type: "mindmap_updated" }>) {
+  const before = state.sessions.find((s) => s.id === event.id);
+  const change = attentionChange(before, event.item);
+  if (!change || (event.id === state.currentId && !state.overview)) return;
+  const title = `“${event.item.title}”`;
+  const message = change.kind === "blocked" ? `${title} is blocked${change.task ? `: ${change.task}` : ""}` : `${title} finished every task`;
+  toast(message, { error: change.kind === "blocked", action: { label: "Open", run: () => void selectSession(event.id) } });
+}
 
 syncGitBtn.onclick = async () => {
   syncGitBtn.disabled = true;
@@ -165,11 +189,12 @@ function connectSSE() {
         reconnecting = true;
         return;
       }
+      if (payload.type === "mindmap_updated") announce(payload);
       applyToSessions(payload);
       if (payload.type === "mindmap_deleted" && payload.id === state.currentId) await leaveDeletedSession();
       // Only reload the canvas for the session being viewed; a file that can't be read isn't opened.
       if (payload.type !== "mindmap_updated") return;
-      if (!state.currentId && !state.localFile) await selectSession(payload.id, { replace: true });
+      if (!state.currentId && !state.localFile && !state.overview) await selectSession(payload.id, { replace: true });
       else if (payload.id === state.currentId) await fetchMindmapById(state.currentId);
     } catch {
       // ignore malformed event

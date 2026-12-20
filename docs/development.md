@@ -50,6 +50,7 @@ viewer/
   svg-render.ts    Drawing the map, and clicks and keys on it
   sidebar.ts       The Inspector, Changes and Activity tabs
   sessions.ts      The session list, and opening sessions
+  overview.ts      The overview board of every session
   find.ts          The find box
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
@@ -63,6 +64,7 @@ viewer/
   search.ts        Matching cards for the find box (pure, unit-tested)
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)
+  agent-lanes.ts   The overview's lanes, and which live changes to announce (pure, unit-tested)
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
   tsconfig.json    DOM type-check, starting from app.ts

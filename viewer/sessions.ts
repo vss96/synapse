@@ -9,7 +9,7 @@ import { ROOT } from "./layout.js";
 import { closeDrawer, remember, remembered } from "./panels.js";
 import { STATUS_FILTERS, inOrder, isFinished, isIdle, sessionsInView, visibleSessions, type SessionView } from "./session-filter.js";
 import { ARCHIVED_GROUP, groupSessions, repoName, worktreeName } from "./session-groups.js";
-import { sessionHash, sessionIdFromHash } from "./session-link.js";
+import { OVERVIEW_HASH, isOverviewHash, sessionHash, sessionIdFromHash } from "./session-link.js";
 import { nodeById, render, resetSelection, state } from "./state.js";
 import { toast } from "./toast.js";
 
@@ -46,7 +46,8 @@ export async function fetchMindmapById(id: string): Promise<void> {
   }
 }
 
-const LIVE_WINDOW_MS = 2 * 60 * 1000;
+/** Sessions updated this recently get a live dot. */
+export const LIVE_WINDOW_MS = 2 * 60 * 1000;
 /** How long a Delete button waits for its second click. */
 const DELETE_ARMED_MS = 4000;
 /** A second click sooner than this is a double-click on Delete, not a decision. */
@@ -59,7 +60,7 @@ const archivedToggle = byId("archived-toggle");
 const recentToggle = byId("recent-toggle");
 const statusButtons = document.querySelectorAll<HTMLElement>("#session-status button");
 
-function timeAgo(iso: string) {
+export function timeAgo(iso: string): string {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
   if (!iso || Number.isNaN(s)) return "";
   if (s < 60) return "just now";
@@ -132,6 +133,7 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean) {
       <div class="session-sub">${escXml(timeAgo(s.updatedAt))}${placeHtml(s, flat)}
         <span class="session-actions">${actions}</span>
       </div>
+      ${s.blockedTask && !s.archivedAt ? `<div class="session-task blocked" title="${escXml(s.blockedNote ? `Blocked: ${s.blockedNote}` : "Blocked")}">✖ ${escXml(s.blockedTask)}</div>` : ""}
       ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>◐ ${escXml(s.activeTask)}</div>` : ""}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
@@ -267,7 +269,19 @@ function releaseOrder() {
   renderSessions();
 }
 
+const sessionsListeners: Array<() => void> = [];
+
+/** Run `fn` whenever the session list is redrawn: after every change to `state.sessions`. */
+export function onSessionsChange(fn: () => void): void {
+  sessionsListeners.push(fn);
+}
+
 export function renderSessions(): void {
+  drawSessionList();
+  sessionsListeners.forEach((fn) => fn());
+}
+
+function drawSessionList() {
   const list = sessionList;
   const visible = visibleSessions(heldOrder ? inOrder(state.sessions, heldOrder) : state.sessions, sessionView());
   renderSessionControls(visible.length);
@@ -385,6 +399,9 @@ statusButtons.forEach((el) => {
 
 /** Switch to a session, leaving the URL as it is. */
 async function showSession(id: string) {
+  // The map was hidden behind the overview, so its camera has nothing to go on.
+  if (state.overview) requestFreshView();
+  state.overview = false;
   state.currentId = id;
   state.localFile = null;
   resetSelection();
@@ -400,7 +417,7 @@ async function showSession(id: string) {
  * on a URL with no session in it.
  */
 export async function selectSession(id: string | undefined, { replace = false } = {}): Promise<void> {
-  if (!id || id === state.currentId) return;
+  if (!id || (id === state.currentId && !state.overview)) return;
   if (replace) history.replaceState(null, "", sessionHash(id));
   else history.pushState(null, "", sessionHash(id));
   await showSession(id);
@@ -412,12 +429,38 @@ export async function selectSession(id: string | undefined, { replace = false } 
  * the list may still be loading, so the server decides.
  */
 async function followUrl() {
+  if (isOverviewHash(location.hash)) return setOverview(true);
   const id = sessionIdFromHash(location.hash);
-  if (id === state.currentId) return;
+  if (id === state.currentId) return setOverview(false);
   const known = () => state.sessions.some((s) => s.id === id);
   if (id && !known()) await refreshSessions();
   if (known()) await showSession(id);
-  else history.replaceState(null, "", sessionHash(state.currentId));
+  else history.replaceState(null, "", state.overview ? OVERVIEW_HASH : sessionHash(state.currentId));
+}
+
+/** Show or hide the overview board, leaving the URL as it is. */
+function setOverview(on: boolean) {
+  if (state.overview === on) return;
+  if (!on) requestFreshView(); // the map was hidden, so its camera has nothing to go on
+  state.overview = on;
+  closeDrawer();
+  renderSessions();
+  render();
+}
+
+/** Show the overview board of every session. Back returns to the session that was open. */
+export function openOverview(): void {
+  if (state.overview) return;
+  history.pushState(null, "", OVERVIEW_HASH);
+  setOverview(true);
+}
+
+/** Back to the session that was open before the overview, or the most recent one if none was. */
+export async function closeOverview(): Promise<void> {
+  if (!state.overview) return;
+  const id = state.currentId || (state.sessions.find((s) => !s.archivedAt) ?? state.sessions[0])?.id;
+  if (id) await selectSession(id);
+  else setOverview(false);
 }
 
 // Back and Forward fire both; a pasted link fires hashchange.
@@ -459,6 +502,7 @@ export async function leaveDeletedSession(): Promise<void> {
   state.currentId = "";
   state.currentDoc = null;
   render();
+  if (state.overview) return; // the board is on screen: there's no need to open another session
   const first = state.sessions.find((s) => !s.archivedAt) ?? state.sessions[0];
   if (first) await selectSession(first.id, { replace: true });
   else history.replaceState(null, "", sessionHash(""));
@@ -470,6 +514,7 @@ export async function leaveDeletedSession(): Promise<void> {
  */
 export function openLocalFile(doc: MindmapDocument, fileName: string): void {
   requestFreshView();
+  state.overview = false;
   state.localFile = fileName;
   state.currentDoc = doc;
   state.currentId = "";
@@ -501,7 +546,9 @@ export function applyToSessions(event: SessionEvent): void {
 
 export async function init(): Promise<void> {
   await refreshSessions();
-  if (state.currentId && state.sessions.some((s) => s.id === state.currentId)) {
+  if (state.overview) {
+    render();
+  } else if (state.currentId && state.sessions.some((s) => s.id === state.currentId)) {
     await fetchMindmapById(state.currentId);
   } else {
     state.currentId = "";

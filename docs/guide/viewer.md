@@ -12,10 +12,33 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 
 | Area | What it shows |
 |---|---|
-| Header | The sessions toggle (☰), the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
+| Header | The sessions toggle (☰), the **Overview** button, the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
 | Left: Sessions | Every mindmap, grouped by repository or as one list, most recently updated first |
 | Center: canvas | The plan tree and/or the code mental model |
 | Right: sidebar | The **Inspector**, **Changes**, and **Activity** tabs |
+
+## Overview
+
+Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Sessions that aren't archived are sorted into four lanes:
+
+| Lane | Sessions |
+|---|---|
+| **Needs you** | With a blocked task. The card shows the task and the start of its notes, which usually say why |
+| **Working** | With a task in progress that changed in the last day |
+| **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
+| **Done** | With every task completed |
+
+Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+
+The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
+
+### When a session needs you
+
+You don't have to watch the overview to notice a stuck agent:
+
+- When a session you aren't looking at gets a blocked task, a message names the session and the task, with an **Open** button. A message also says when one finishes its last task.
+- The browser tab counts the sessions that are blocked, for example **(2 blocked) Synapse**, so you can see it from another tab.
+- A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
 
 ## Sessions
 
@@ -106,6 +129,7 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 | Key | Where | What it does |
 |---|---|---|
 | <kbd>/</kbd> | Anywhere | Go to the find box |
+| <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |

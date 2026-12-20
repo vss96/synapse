@@ -6,7 +6,7 @@ import { kindOf, nodeChanges } from "./display.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
 import type { StatusFilter } from "./session-filter.js";
-import { sessionIdFromHash } from "./session-link.js";
+import { isOverviewHash, sessionIdFromHash } from "./session-link.js";
 
 export const SIDEBAR_TABS = ["inspector", "files", "activity"] as const;
 export type SidebarTab = (typeof SIDEBAR_TABS)[number];
@@ -43,13 +43,15 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The overview board of every session is showing instead of the open session's map. */
+  overview: boolean;
 }
 
 /** File lists are rendered this many rows at a time: a session can have thousands. */
 export const FILE_PAGE = 50;
 
 export const state: ViewerState = {
-  currentId: sessionIdFromHash(location.hash),
+  currentId: isOverviewHash(location.hash) ? "" : sessionIdFromHash(location.hash),
   currentDoc: null,
   localFile: null,
   selectedNodeId: ROOT,
@@ -69,6 +71,7 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  overview: isOverviewHash(location.hash),
 };
 
 /** Back to an unfiltered first page, for a different list of files. */
