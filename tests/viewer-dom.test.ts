@@ -576,6 +576,19 @@ describe("viewer page", () => {
       expect(isOpen(page)).toBe(false);
     });
 
+    it("opens from the ? button in the controls, which no longer hides the legend", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const legendClosed = () => page.document.body.classList.contains("legend-closed");
+      const before = legendClosed();
+      page.click("#help-btn");
+      expect(page.document.querySelector("#shortcuts")?.hasAttribute("open")).toBe(true);
+      expect(legendClosed()).toBe(before);
+      page.click("#shortcuts-close");
+      page.click("#legend-toggle");
+      expect(legendClosed()).toBe(!before);
+    });
+
     it("closes with Esc without clearing a highlight behind it", async () => {
       const doc = plan("mm_one");
       const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
