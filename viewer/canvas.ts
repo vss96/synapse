@@ -72,7 +72,11 @@ export function requestFreshView(): void {
 export function placeCamera(doc: MindmapDocument): void {
   // Any view's task, not the drawn one: folding its branch away isn't the agent moving on.
   const active = latestActiveTask(doc)?.id ?? null;
-  if (viewPending || active !== lastActiveId) initialView();
+  if (viewPending || active !== lastActiveId) {
+    // Measure now: the canvas may have just come back from behind the overview, before any resize was observed.
+    fitAboveOverlays();
+    initialView();
+  }
   viewPending = false;
   lastActiveId = active;
   applyTransform();

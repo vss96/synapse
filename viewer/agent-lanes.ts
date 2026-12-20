@@ -1,0 +1,53 @@
+/**
+ * The overview board: which lane each session's agent is in, and which live changes deserve a
+ * message. Pure (the current time is a parameter), so it is unit-tested without a DOM.
+ */
+
+import type { MindmapListItem } from "../src/model/schema.js";
+import { isFinished, isIdle } from "./session-filter.js";
+
+/** Left to right on the board: what needs you first, what's done last. */
+export const LANES = ["blocked", "working", "waiting", "done"] as const;
+export type Lane = (typeof LANES)[number];
+
+export const LANE_LABELS: Record<Lane, { title: string; hint: string }> = {
+  blocked: { title: "Needs you", hint: "Sessions with a blocked task" },
+  working: { title: "Working", hint: "Sessions with a task in progress that changed in the last day" },
+  waiting: { title: "Waiting", hint: "Sessions with no task in progress, or none that changed in the last day" },
+  done: { title: "Done", hint: "Sessions with every task completed" },
+};
+
+/** The lane a session belongs in. A blocked task outranks everything: it's the one that needs you. */
+export function laneOf(s: MindmapListItem, nowMs: number): Lane {
+  if (s.blockedTasks > 0) return "blocked";
+  if (isFinished(s)) return "done";
+  if (s.activeTask !== undefined && !isIdle(s, nowMs)) return "working";
+  return "waiting";
+}
+
+/** The sessions that aren't archived, by lane, each lane in the order `items` gives them. */
+export function sessionsByLane(items: readonly MindmapListItem[], nowMs: number): Record<Lane, MindmapListItem[]> {
+  const lanes: Record<Lane, MindmapListItem[]> = { blocked: [], working: [], waiting: [], done: [] };
+  for (const s of items) if (!s.archivedAt) lanes[laneOf(s, nowMs)].push(s);
+  return lanes;
+}
+
+/** Something a live update changed that is worth telling someone who isn't looking at that session. */
+export type Attention = { kind: "blocked"; task?: string } | { kind: "finished" };
+
+/**
+ * What changed for the worse or for good between two summaries of one session: a newly blocked task,
+ * or the last task completed. Archived sessions and new ones say nothing: nobody has seen them yet.
+ */
+export function attentionChange(before: MindmapListItem | undefined, after: MindmapListItem): Attention | null {
+  if (!before || after.archivedAt) return null;
+  if (after.blockedTasks > before.blockedTasks) return { kind: "blocked", task: after.blockedTask };
+  if (isFinished(after) && !isFinished(before)) return { kind: "finished" };
+  return null;
+}
+
+/** The browser tab's title, counting the sessions that need you so a background tab shows it. */
+export function tabTitle(base: string, items: readonly MindmapListItem[]): string {
+  const blocked = items.filter((s) => !s.archivedAt && s.blockedTasks > 0).length;
+  return blocked > 0 ? `(${blocked} blocked) ${base}` : base;
+}
