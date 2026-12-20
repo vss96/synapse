@@ -329,7 +329,7 @@
   .sessions-search-row { display: flex; gap: 6px; }
   .sessions-search-row button { flex-shrink: 0; padding: 3px 7px; font-size: 11px; }
   .sessions-search-row button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
-  #archived-toggle[hidden] { display: none; }
+  #archived-toggle[hidden], #notify-btn[hidden] { display: none; }
 
   .session-status { display: flex; gap: 2px; }
 
@@ -1491,6 +1491,7 @@
     <button id="sync-git-btn" class="secondary" disabled title="Sync uncommitted git status & diff into current mindmap">⎇<span class="btn-label"> Sync Git</span></button>
     <button id="refresh-btn" class="secondary" title="Refresh">↻<span class="btn-label"> Refresh</span></button>
     <button id="upload-btn" class="secondary" title="Open a mindmap JSON file">📁<span class="btn-label"> Open</span></button>
+    <button id="notify-btn" class="secondary" aria-pressed="false" aria-label="Desktop notifications" hidden>🔕</button>
     <input type="file" id="file-upload" accept=".json">
     <button id="sidebar-toggle" class="secondary" title="Show/hide the side panel ( ] )" aria-label="Show or hide the side panel" aria-controls="sidebar" aria-expanded="true">◨</button>
   </div>
