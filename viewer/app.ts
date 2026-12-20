@@ -19,6 +19,7 @@ import { onRender, render, state, unseenCards } from "./state.js";
 import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
 import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
+import { renderTimeline } from "./timeline-bar.js";
 import { toast } from "./toast.js";
 
 interface SyncGitResponse {
@@ -152,6 +153,7 @@ onRender(() => {
   legend.dataset.view = state.viewMode;
   updateSessionName(doc);
   updateHeaderProgress(doc);
+  renderTimeline();
   renderSidebar(doc);
   renderMap(doc);
   updateFoldButton(doc); // after the map: drawing it can unfold a branch for the agent's new task

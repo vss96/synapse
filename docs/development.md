@@ -56,6 +56,7 @@ viewer/
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
   toast.ts         Short messages, with an optional Undo
+  timeline-bar.ts  The timeline strip under the header
   display.ts       Labels, glyphs, tones and tallies
   dom.ts           DOM and text helpers
   layout.ts        Tree layout: views, folding, card positions, wrapped grids (pure, unit-tested)
@@ -70,6 +71,7 @@ viewer/
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
+  timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
   tsconfig.json    DOM type-check, starting from app.ts
 tests/             bun:test suites, including viewer-dom, which runs the built page in a simulated DOM

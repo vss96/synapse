@@ -543,6 +543,56 @@
   .session-action:hover { background: var(--control-hover); color: var(--text); }
   .session-action.danger:hover { color: var(--c-blocked); border-color: var(--c-blocked); }
 
+  /* The session timeline: a strip under the header. */
+  .timeline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    height: 28px;
+    padding: 0 18px;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .timeline[hidden] { display: none; }
+  .tl-edge { white-space: nowrap; }
+  .tl-summary { white-space: nowrap; margin-left: 6px; }
+  .tl-track {
+    position: relative;
+    flex: 1;
+    height: 12px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--c-in_progress) 14%, var(--panel));
+  }
+  .tl-track > * { position: absolute; top: 0; height: 100%; padding: 0; border: none; }
+  .tl-quiet {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 28%, var(--panel)) 0 3px, var(--panel) 3px 6px);
+    border-radius: 2px;
+  }
+  .tl-blocked {
+    background: color-mix(in srgb, var(--c-blocked) 55%, var(--panel));
+    border-radius: 2px;
+    min-width: 2px;
+    cursor: pointer;
+  }
+  .tl-tick { width: 1px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+  .tl-track > .tl-mark {
+    width: 8px;
+    height: 8px;
+    top: 2px;
+    margin-left: -4px;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 0 1.5px var(--panel);
+  }
+  .tl-mark-started { background: var(--c-in_progress); }
+  .tl-mark-completed { background: var(--c-completed); }
+  .tl-mark-blocked { background: var(--c-blocked); }
+  .tl-mark:hover, .tl-mark:focus-visible, .tl-blocked:hover { outline: 2px solid var(--blue); outline-offset: 1px; }
+  @media (max-width: 900px) { .tl-summary { display: none; } }
+
   #viewport {
     flex: 1;
     overflow: hidden;
@@ -1508,6 +1558,8 @@
     <button id="sidebar-toggle" class="secondary" title="Show/hide the side panel ( ] )" aria-label="Show or hide the side panel" aria-controls="sidebar" aria-expanded="true">◨</button>
   </div>
 </header>
+
+<div id="timeline" class="timeline" hidden></div>
 
 <div class="workspace">
   <div id="drawer-backdrop" class="drawer-backdrop"></div>

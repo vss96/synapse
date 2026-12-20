@@ -14,6 +14,7 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 |---|---|
 | Header | The sessions toggle (☰), the **Overview** button, the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
 | Left: Sessions | Every mindmap, grouped by repository or as one list, most recently updated first |
+| Under the header: timeline | The open session over time: see [Timeline](#timeline) |
 | Center: canvas | The plan tree and/or the code mental model |
 | Right: sidebar | The **Inspector**, **Changes**, and **Activity** tabs |
 
@@ -113,6 +114,17 @@ The viewer remembers, in your browser, what each session looked like when you la
 - **✓** beside it marks every card as seen.
 - Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
 - Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
+
+## Timeline
+
+The strip under the header shows the open session from when it started until now, or until its last activity once every task is completed or nothing has happened for a day. It shows where an agent spent its time and where it stalled:
+
+- A **blue dot** marks a task starting, a **green dot** a task completing and a **red dot** a task getting blocked. Click a dot to select its task on the map.
+- A **red stretch** is how long a task stayed blocked, until its next status change or until now. Click it to select the task.
+- A **hatched grey stretch** is 10 minutes or more with no activity, including the one running now.
+- Thin ticks are the session's other activity.
+
+Hover over any of them for the time and details. At the right, the strip sums up the session, for example **2h in all · 46m blocked · 1h 24m quiet**. The timeline is built from the [activity log](./how-it-works#activity-log), which keeps the latest 100 entries. When the log is full, the strip starts at its oldest entry and says **From …** instead of **Started …**.
 
 ## Find on the map
 

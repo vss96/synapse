@@ -549,6 +549,33 @@ describe("viewer page", () => {
     expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
   });
 
+  it("draws the session's timeline, and a status mark shows its task", async () => {
+    const doc = plan("mm_one");
+    const start = Date.parse(doc.updatedAt) - 30 * 60_000;
+    const minute = (m: number) => Timestamp.parse(new Date(start + m * 60_000).toISOString());
+    doc.createdAt = minute(0);
+    doc.activityLog = [
+      { timestamp: minute(20), message: 'Task "First" marked blocked', nodeId: NodeId.parse("mm_one_first"), status: "blocked" },
+      { timestamp: minute(1), message: 'Started task "First"', nodeId: NodeId.parse("mm_one_first"), status: "in_progress" },
+      { timestamp: minute(0), message: 'Created mindmap "Session mm_one"' },
+    ];
+    const page = openViewer({ docs: [doc] });
+    await page.settle();
+    const bar = page.document.querySelector("#timeline");
+    expect(bar?.hasAttribute("hidden")).toBe(false);
+    expect(bar?.querySelectorAll(".tl-mark").length).toBe(2);
+    expect(bar?.querySelectorAll(".tl-tick").length).toBe(1);
+    expect(bar?.querySelectorAll(".tl-blocked").length).toBe(1);
+    expect(bar?.querySelectorAll(".tl-quiet").length).toBe(2);
+
+    page.click(".tl-mark-blocked");
+    expect(page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id")).toBe("mm_one_first");
+
+    page.click("#overview-btn");
+    await page.settle();
+    expect(bar?.hasAttribute("hidden")).toBe(true);
+  });
+
   it("walks the map with the arrow keys", async () => {
     const page = openViewer({ docs: [plan("mm_one")] });
     await page.settle();
