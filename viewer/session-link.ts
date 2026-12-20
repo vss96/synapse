@@ -3,6 +3,11 @@
  * DOM.
  */
 
+/** The URL hash of the overview board. New mindmap IDs start with "mm_", so it never names a session. */
+export const OVERVIEW_HASH = "#overview";
+
+export const isOverviewHash = (hash: string): boolean => hash === OVERVIEW_HASH;
+
 /** The URL hash that opens session `id`. */
 export function sessionHash(id: string): string {
   return `#${encodeURIComponent(id)}`;

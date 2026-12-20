@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Window } from "happy-dom";
 import { z } from "zod";
-import { NodeId, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
+import { NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -31,7 +31,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Element", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
+  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -45,6 +45,8 @@ afterEach(async () => {
 function openViewer({ docs, items, unreadable = [], hash = "" }: Server) {
   const window = new Window({ url: `http://localhost:4040/${hash}` });
   windows.push(window);
+  // Pages on one origin share storage, as in a browser: each test starts from a fresh browser.
+  window.localStorage.clear();
   window.document.write(PAGE);
 
   const requests: string[] = [];
@@ -360,11 +362,17 @@ describe("viewer page", () => {
     };
     const point = (page: ReturnType<typeof openViewer>, type: "pointerenter" | "pointerleave") => list(page).dispatchEvent(new page.window.Event(type));
     /** An update that makes `id` the newest session, under a new title. */
+    /** Sessions updated at the same moment, so the list keeps the server's order for them however fast they were made. */
+    function tie<T extends MindmapDocument[]>(...docs: T): T {
+      const at = now();
+      for (const doc of docs) doc.updatedAt = at;
+      return docs;
+    }
     const touch = (page: ReturnType<typeof openViewer>, doc: MindmapDocument) =>
       page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc, { title: "Touched", updatedAt: new Date(Date.now() + 60_000).toISOString() }) });
 
     it("keeps rows where they are while the pointer is over the list, then applies the order", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       point(page, "pointerenter");
@@ -378,7 +386,7 @@ describe("viewer page", () => {
     });
 
     it("keeps groups in place too", async () => {
-      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const [one, two] = tie(plan("mm_one"), plan("mm_two"));
       const page = openViewer({ docs: [one, two], items: [listItem(one, inRepo("a")), listItem(two, inRepo("b"))] });
       await page.settle();
       point(page, "pointerenter");
@@ -390,7 +398,7 @@ describe("viewer page", () => {
     });
 
     it("holds the Recent view and adds a new session at the end", async () => {
-      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const [one, two] = tie(plan("mm_one"), plan("mm_two"));
       const page = openViewer({ docs: [one, two] });
       await page.settle();
       page.click("#recent-toggle");
@@ -407,7 +415,7 @@ describe("viewer page", () => {
     });
 
     it("keeps holding after the sessions are read again, as they are after archiving a row", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       point(page, "pointerenter");
@@ -418,7 +426,7 @@ describe("viewer page", () => {
     });
 
     it("holds while a row has keyboard focus, through redraws, until focus leaves the list", async () => {
-      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const [one, two, three] = tie(plan("mm_one"), plan("mm_two"), plan("mm_three"));
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       const link = page.row("mm_two")?.querySelector("a");
@@ -749,6 +757,245 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#file-filter")).toBe(box);
       expect(page.document.querySelectorAll(".file-item").length).toBe(3);
       expect(page.document.querySelector("[data-toggle-auto]")?.hasAttribute("disabled")).toBe(true);
+    });
+  });
+
+  describe("overview board", () => {
+    const lane = (page: ReturnType<typeof openViewer>, name: string) =>
+      [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));
+
+    it("opens from a link without opening a session, and a card opens its session", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const items = [listItem(one, { activeTask: "First" }), listItem(two, { blockedTasks: 1, blockedTask: "Second", blockedNote: "Needs a key" })];
+      const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      expect(page.server.requests.some((r) => r.startsWith("GET /api/mindmaps/"))).toBe(false);
+      expect(lane(page, "blocked")).toEqual(["mm_two"]);
+      expect(lane(page, "working")).toEqual(["mm_one"]);
+      expect(page.document.querySelector(".lane-blocked")?.textContent).toContain("Needs a key");
+
+      page.click('.agent-card[data-session-id="mm_two"]');
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
+    });
+
+    it("toggles with its button and the o key, and comes back to the session that was open", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#overview");
+      expect(page.document.querySelector("#overview-btn")?.getAttribute("aria-pressed")).toBe("true");
+
+      page.press("body", "o");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_one");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+
+      page.window.location.hash = "#overview";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      page.window.location.hash = "#mm_one";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+    });
+
+    it("opens a session when the link to the overview is cleared", async () => {
+      const page = openViewer({ docs: [plan("mm_one")], hash: "#overview" });
+      await page.settle();
+      page.window.location.hash = "";
+      page.window.dispatchEvent(new page.window.Event("hashchange"));
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.window.location.hash).toBe("#mm_one");
+      expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_one");
+    });
+
+    it("drops #overview from the link when it closes with no session to go to", async () => {
+      const page = openViewer({ docs: [], hash: "#overview" });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.window.location.hash).not.toBe("#overview");
+    });
+
+    it("stays on the board when the session it remembers is deleted from the list", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      // Only archived sessions offer Delete.
+      const page = openViewer({ docs: [one, two], items: [listItem(one, { archivedAt: one.updatedAt }), listItem(two)], hash: "#mm_one" });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      page.click("#archived-toggle");
+      const del = '.session-item[data-session-id="mm_one"] [data-action="delete"]';
+      page.click(del);
+      await new Promise((resolve) => setTimeout(resolve, 520)); // a second click this soon would be a double-click
+      page.click(del);
+      await page.settle();
+      expect(page.server.items.map((s): string => s.id)).toEqual(["mm_two"]);
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      expect(page.window.location.hash).toBe("#overview");
+    });
+
+    it("doesn't leave the board when a session updates", async () => {
+      const page = openViewer({ docs: [], hash: "#overview" });
+      await page.settle();
+      expect(page.document.querySelector("#overview")?.textContent).toContain("No sessions yet");
+      const doc = plan("mm_new");
+      page.server.docs.push(doc);
+      page.emit({ type: "mindmap_updated", id: "mm_new", item: listItem(doc, { activeTask: "First" }) });
+      await page.settle();
+      expect(page.window.location.hash).toBe("#overview");
+      expect(lane(page, "working")).toEqual(["mm_new"]);
+    });
+  });
+
+  describe("sessions that need you", () => {
+    it("says when another session gets blocked, with a way to open it, and counts it on the tab", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { blockedTasks: 1, blockedTask: "Second" }) });
+      await page.settle();
+      expect(page.document.querySelector(".toast")?.textContent).toContain("“Session mm_two” is blocked: Second");
+      expect(page.document.title).toStartWith("(1 blocked) ");
+      expect(page.row("mm_two")?.querySelector(".session-task.blocked")?.textContent).toContain("Second");
+
+      page.click(".toast button");
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("stays quiet about the session on screen", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(one, { blockedTasks: 1 }) });
+      await page.settle();
+      expect(page.document.querySelector(".toast")).toBeNull();
+    });
+  });
+
+  describe("what changed since you last looked", () => {
+    /** `doc` as the agent left it a minute later, with `nodeId` changed. */
+    function changed(doc: MindmapDocument, nodeId: string): MindmapDocument {
+      const later = new Date(Date.parse(doc.updatedAt) + 60_000).toISOString();
+      const next: MindmapDocument = structuredClone(doc);
+      const node = next.nodes[NodeId.parse(nodeId)];
+      if (node) node.updatedAt = Timestamp.parse(later);
+      next.updatedAt = Timestamp.parse(later);
+      return next;
+    }
+
+    it("has nothing to catch up on in a session opened for the first time", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.hasAttribute("hidden")).toBe(true);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
+    it("marks cards the agent changed, and catch up goes to each in turn", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const next = changed(changed(one, "mm_one_first"), "mm_one_second");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.textContent).toBe("Catch up 2");
+      expect([...page.document.querySelectorAll(".node-group.unseen")].map((el) => el.getAttribute("data-node-id")).sort()).toEqual(["mm_one_first", "mm_one_second"]);
+      expect(page.document.querySelector(".node-group.unseen .node-age")?.textContent).toContain("just now");
+
+      page.press("body", "n");
+      await page.settle();
+      expect(page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id")).toBe("mm_one_first");
+      expect(page.document.querySelector("#catch-up-btn")?.textContent).toBe("Catch up 1");
+
+      page.click("#mark-seen-btn");
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.hasAttribute("hidden")).toBe(true);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
+    it("marks a session that changed after you left it, in the list and on the overview", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click('.session-item[data-session-id="mm_two"] .session-title-text');
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(false);
+
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+      expect(page.row("mm_two")?.classList.contains("unseen")).toBe(false);
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.document.querySelector('.agent-card[data-session-id="mm_one"]')?.classList.contains("unseen")).toBe(true);
+
+      page.click('.agent-card[data-session-id="mm_one"]');
+      await page.settle();
+      expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
+    });
+
+    it("keeps changes that arrived behind the overview unseen when you go elsewhere", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click("#overview-btn");
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+
+      page.click('.agent-card[data-session-id="mm_two"]');
+      await page.settle();
+      page.window.dispatchEvent(new page.window.Event("pagehide"));
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+      page.click('.session-item[data-session-id="mm_one"] .session-title-text');
+      await page.settle();
+      expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
+    });
+
+    it("clears the marks when another tab catches up", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click('.session-item[data-session-id="mm_two"] .session-title-text');
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+
+      // Another tab saw it all, which this one hears about as a storage event.
+      const key = "synapse.seen.mm_one";
+      page.window.localStorage.setItem(key, JSON.stringify({ at: next.updatedAt, nodes: {} }));
+      page.window.dispatchEvent(new page.window.StorageEvent("storage", { key }));
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(false);
+    });
+
+    it("doesn't take back what another tab has seen when this one saves", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const later = new Date(Date.parse(one.updatedAt) + 3_600_000).toISOString();
+      // Another tab saw a newer copy without this one hearing of it.
+      page.window.localStorage.setItem("synapse.seen.mm_one", JSON.stringify({ at: later, nodes: {} }));
+      page.click("#mark-seen-btn");
+      page.window.dispatchEvent(new page.window.Event("pagehide"));
+      expect(JSON.parse(page.window.localStorage.getItem("synapse.seen.mm_one") ?? "{}")).toEqual({ at: later, nodes: {} });
     });
   });
 

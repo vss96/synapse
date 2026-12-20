@@ -5,8 +5,10 @@ import type { MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableM
 import { kindOf, nodeChanges } from "./display.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
+import { seeNode, unseenNodes } from "./seen.js";
+import { saveSeen, seenOf } from "./seen-store.js";
 import type { StatusFilter } from "./session-filter.js";
-import { sessionIdFromHash } from "./session-link.js";
+import { isOverviewHash, sessionIdFromHash } from "./session-link.js";
 
 export const SIDEBAR_TABS = ["inspector", "files", "activity"] as const;
 export type SidebarTab = (typeof SIDEBAR_TABS)[number];
@@ -43,13 +45,15 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The overview board of every session is showing instead of the open session's map. */
+  overview: boolean;
 }
 
 /** File lists are rendered this many rows at a time: a session can have thousands. */
 export const FILE_PAGE = 50;
 
 export const state: ViewerState = {
-  currentId: sessionIdFromHash(location.hash),
+  currentId: isOverviewHash(location.hash) ? "" : sessionIdFromHash(location.hash),
   currentDoc: null,
   localFile: null,
   selectedNodeId: ROOT,
@@ -69,6 +73,7 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  overview: isOverviewHash(location.hash),
 };
 
 /** Back to an unfiltered first page, for a different list of files. */
@@ -86,11 +91,33 @@ export function resetSelection(): void {
   resetFileList();
 }
 
-/** Select a card. A file highlight belongs to the card it was picked on, so it ends here. */
+/** Select a card. A file highlight belongs to the card it was picked on, so it ends here. Picking a card sees it. */
 export function selectNode(id: string): void {
   if (id !== state.selectedNodeId) resetFileList();
   state.selectedNodeId = id;
   state.highlightedFilePath = null;
+  const doc = openSessionDoc();
+  const node = doc ? nodeById(doc, id) : undefined;
+  const seen = doc ? seenOf(doc.id) : undefined;
+  if (!doc || !node || !seen) return;
+  const next = seeNode(doc, seen, node);
+  if (next !== seen) saveSeen(doc.id, next);
+}
+
+/**
+ * The open session's map, if it's the one on screen. While another session loads, the previous map
+ * stays up, and what's seen of one must not be measured or saved against the other.
+ */
+function openSessionDoc(): MindmapDocument | undefined {
+  const doc = state.currentDoc;
+  return doc && state.currentId && doc.id === state.currentId ? doc : undefined;
+}
+
+/** The open session's cards changed since you last saw them, oldest change first. None for a file from disk. */
+export function unseenCards(): MindmapNode[] {
+  const doc = openSessionDoc();
+  const seen = doc ? seenOf(doc.id) : undefined;
+  return doc && seen ? unseenNodes(doc, seen) : [];
 }
 
 let draw = () => {};

@@ -3,8 +3,8 @@ import { chmod, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 import * as store from "../src/store.js";
-import { MindmapId } from "../src/model/schema.js";
-import { emptyDoc } from "./fixtures.js";
+import { MindmapId, Timestamp } from "../src/model/schema.js";
+import { addChild, emptyDoc } from "./fixtures.js";
 
 describe("listing stored mindmaps", () => {
   let tmpDir: string;
@@ -84,6 +84,20 @@ describe("listing stored mindmaps", () => {
       await store.remove(MindmapId.parse("mm_perms"));
       logged.mockRestore();
     }
+  });
+
+  it("summarizes the latest blocked task, why, and the latest activity, bounded", async () => {
+    const doc = emptyDoc("mm_blocked", "Blocked");
+    addChild(doc, { type: "task", label: "Older", status: "blocked", notes: "old reason" }).updatedAt = Timestamp.parse("2026-01-01T00:00:00.000Z");
+    addChild(doc, { type: "task", label: "Deploy", status: "blocked", notes: "x".repeat(1000) });
+    store.recordActivity(doc, "Task \"Deploy\" marked blocked");
+    await store.save(doc);
+
+    const summary = await store.summaryOf("mm_blocked");
+    expect(summary).toMatchObject({ blockedTasks: 2, blockedTask: "Deploy", lastActivity: 'Task "Deploy" marked blocked' });
+    const note = summary && !store.isUnreadable(summary) ? summary.blockedNote : undefined;
+    expect(note?.length).toBeLessThan(300);
+    expect(note?.endsWith("…")).toBe(true);
   });
 
   it("summarizes one file: a mindmap, an unreadable file, or nothing", async () => {

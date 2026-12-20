@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { errorCode } from "./errors.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
-import { isTask } from "./model/kinds.js";
-import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
+import { isTask, type TaskStatus } from "./model/kinds.js";
+import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
 
 /** Where mindmaps are stored: $SYNAPSE_DATA_DIR, or ~/.synapse/data (shared by the MCP server and the viewer). */
 export function getDataDir(): string {
@@ -265,14 +265,21 @@ export async function workspaceClaim(workspacePath: string): Promise<MindmapId |
 
 /** Every page gets this text for every session, so it's bounded. Most maps fit well within it. */
 const MAX_SEARCH_TEXT = 8000;
+/** The overview shows a line or two of a blocked task's notes and of the latest activity. */
+const MAX_PREVIEW_TEXT = 240;
+
+const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW_TEXT ? `${text.slice(0, MAX_PREVIEW_TEXT - 1)}…` : text);
+
+/** The most recently updated task with this status. */
+const latestWithStatus = (tasks: readonly TaskNode[], status: TaskStatus) =>
+  tasks.filter((n) => n.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
 function summarize(doc: MindmapDocument): MindmapListItem {
   const nodes = Object.values(doc.nodes);
   const tasks = nodes.filter(isTask);
   const files = [...aggregateFiles(nodes).values()];
-  const activeTask = tasks
-    .filter((n) => n.status === "in_progress")
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const activeTask = latestWithStatus(tasks, "in_progress");
+  const blockedTask = latestWithStatus(tasks, "blocked");
   return {
     id: doc.id,
     title: doc.title,
@@ -286,6 +293,9 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     totalTasks: tasks.length,
     blockedTasks: tasks.filter((n) => n.status === "blocked").length,
     activeTask: activeTask?.label,
+    blockedTask: blockedTask?.label,
+    blockedNote: preview(blockedTask?.notes),
+    lastActivity: preview(doc.activityLog[0]?.message),
     fileCount: files.length,
     loggedFileCount: files.filter((f) => !f.autoDetected).length,
     // Labels first: they're short and they're what people remember, so long notes can't crowd them out.
