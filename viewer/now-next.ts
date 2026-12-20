@@ -12,7 +12,10 @@ export interface NowNext {
   blocked: TaskNode[];
   /** Tasks in progress, most recently changed first. */
   working: TaskNode[];
-  /** The first planned task in outline order, once nothing is in progress or blocked before it. */
+  /**
+   * The first planned step (a task with no tasks below it) in outline order, or the first planned task
+   * when no planned step exists. Tasks in progress or blocked elsewhere don't change it.
+   */
   next?: TaskNode;
   /** Every task is completed. */
   done: boolean;
