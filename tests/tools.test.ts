@@ -360,6 +360,33 @@ describe("MCP tools integration", () => {
     assert.equal(taskOf(doc, step2.id).status, "in_progress");
   });
 
+  it("records each status change on its activity entry, for the viewer's timeline", async () => {
+    const created = await ackFrom("create_mindmap", { title: "Statuses", initialPlan: [{ label: "One" }, { label: "Two" }, { label: "Three" }] });
+    const [one, two, three] = created.nodes ?? [];
+    assert.ok(one && two && three);
+    const mindmapId = created.mindmapId;
+    await ok("log_file_touch", { mindmapId, nodeId: one.id, path: "a.ts" });
+    await ok("update_plan_status", { mindmapId, nodeId: one.id, status: "completed", nextNodeId: two.id });
+    await ok("update_node", { mindmapId, nodeId: two.id, status: "blocked" });
+    await ok("update_node", { mindmapId, nodeId: two.id, notes: "Only notes" });
+    await ok("add_node", { mindmapId, parentId: "root", label: "Four", status: "in_progress" });
+    await ok("add_node", { mindmapId, parentId: "root", label: "Five" });
+
+    const doc = await docFrom("get_mindmap", { mindmapId });
+    const statuses = [...doc.activityLog].reverse().map((e) => [e.message.split(" ")[0], e.status ?? "-"]);
+    assert.deepEqual(statuses, [
+      ["Created", "-"],
+      ["[MODIFY]", "-"],
+      ["Started", "in_progress"],
+      ["Task", "completed"],
+      ["Started", "in_progress"],
+      ["Updated", "blocked"],
+      ["Updated", "-"],
+      ["Added", "in_progress"],
+      ["Added", "-"],
+    ]);
+  });
+
   it("keeps every change when calls on one mindmap overlap", async () => {
     const repoDir = await mkdtemp(path.join(os.tmpdir(), "synapse-git-test-"));
     try {

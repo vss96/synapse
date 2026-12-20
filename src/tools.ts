@@ -278,7 +278,7 @@ const addNode = defineTool({
       });
       attachChild(doc, node);
       const summary = `Added ${node.type} node "${node.label}"`;
-      store.recordActivity(doc, summary, { nodeId: node.id });
+      store.recordActivity(doc, summary, { nodeId: node.id, ...(isTask(node) && input.status ? { status: node.status } : {}) });
       return { mindmapId: doc.id, summary, node: ref(node) };
     }),
 });
@@ -323,7 +323,7 @@ const updateNode = defineTool({
       doc.nodes[node.id] = node;
 
       const summary = `Updated node "${node.label}"${status ? ` → ${status}` : ""}${moved ? `, moved under "${moved.label}"` : ""}${removed ? `, removed ${removed} file touch(es)` : ""}`;
-      store.recordActivity(doc, summary, { nodeId: node.id });
+      store.recordActivity(doc, summary, { nodeId: node.id, ...(status && isTask(node) ? { status } : {}) });
       return { mindmapId: doc.id, summary, node: ref(node) };
     }),
 });
@@ -527,11 +527,11 @@ const updatePlanStatus = defineTool({
       node.status = input.status;
       if (input.notes !== undefined) node.notes = input.notes;
       node.updatedAt = now();
-      store.recordActivity(doc, `Task "${node.label}" marked ${input.status}`, { nodeId: node.id });
+      store.recordActivity(doc, `Task "${node.label}" marked ${input.status}`, { nodeId: node.id, status: input.status });
       if (next) {
         next.status = "in_progress";
         next.updatedAt = now();
-        store.recordActivity(doc, `Started task "${next.label}"`, { nodeId: next.id });
+        store.recordActivity(doc, `Started task "${next.label}"`, { nodeId: next.id, status: "in_progress" });
       }
       const summary = `Task "${node.label}" marked ${input.status}${next ? `; started "${next.label}"` : ""}`;
       return { mindmapId: doc.id, summary, node: ref(node), ...(next ? { next: ref(next) } : {}) };
@@ -576,7 +576,7 @@ const logFileTouch = defineTool({
       const what = `[${touch.action.toUpperCase()}] ${renamedFrom}${input.path}${input.lines ? `:${input.lines}` : ""}${tally ? ` (${tally})` : ""}`;
       const on = ` (on "${target.label}")`;
       store.recordActivity(doc, `${what}${input.summary ? ` — ${input.summary}` : ""}${on}`, { nodeId: target.id, file: input.path });
-      if (started) store.recordActivity(doc, `Started task "${target.label}"`, { nodeId: target.id });
+      if (started) store.recordActivity(doc, `Started task "${target.label}"`, { nodeId: target.id, status: "in_progress" });
 
       const stale = Object.values(doc.nodes).filter((n) => n.id !== target.id && isTask(n) && n.status === "in_progress");
       const hint =
