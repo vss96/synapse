@@ -48,6 +48,8 @@ export interface ViewerState {
   collapsed: Set<string>;
   /** The code editor that file links open in. */
   editor: Editor;
+  /** The map is laid out with the root in the middle, branches growing to both sides. */
+  centered: boolean;
   /** The overview board of every session is showing instead of the open session's map. */
   overview: boolean;
 }
@@ -77,6 +79,7 @@ export const state: ViewerState = {
   showFileEvents: false,
   collapsed: new Set(),
   editor: "vscode",
+  centered: false,
   overview: isOverviewHash(location.hash),
 };
 
