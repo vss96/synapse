@@ -38,7 +38,7 @@ See the full execution plan and the architectural mental model side-by-side in a
 
 ![Split View – Plan + HLD](docs/screenshots/split-view.png)
 
-Running several agents at once? Click **⊞ Overview** (or press **o**) for a board of every session, in lanes for what needs you, what's working, what's waiting and what's done. When an agent gets blocked in a session you aren't looking at, the viewer tells you.
+Running several agents at once? Click **⊞ Overview** (or press **o**) for a board of every session, in lanes for what needs you, what's working, what's waiting and what's done. When an agent gets blocked in a session you aren't looking at, the viewer tells you. Come back to a session and **Catch up** steps through every card the agent changed since you last looked.
 
 ### 3. Plan & Tasks View + Changes Tab
 The **Changes** tab shows what kind of change the agent made in each file (added, modified, fixed, refactored, renamed, removed, tested). Pick a kind to highlight every plan task and HLD component with that kind of change:

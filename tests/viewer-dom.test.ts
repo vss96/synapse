@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Window } from "happy-dom";
 import { z } from "zod";
-import { NodeId, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
+import { NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -837,6 +837,71 @@ describe("viewer page", () => {
       page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(one, { blockedTasks: 1 }) });
       await page.settle();
       expect(page.document.querySelector(".toast")).toBeNull();
+    });
+  });
+
+  describe("what changed since you last looked", () => {
+    /** `doc` as the agent left it a minute later, with `nodeId` changed. */
+    function changed(doc: MindmapDocument, nodeId: string): MindmapDocument {
+      const later = new Date(Date.parse(doc.updatedAt) + 60_000).toISOString();
+      const next: MindmapDocument = structuredClone(doc);
+      const node = next.nodes[NodeId.parse(nodeId)];
+      if (node) node.updatedAt = Timestamp.parse(later);
+      next.updatedAt = Timestamp.parse(later);
+      return next;
+    }
+
+    it("has nothing to catch up on in a session opened for the first time", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.hasAttribute("hidden")).toBe(true);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
+    it("marks cards the agent changed, and catch up goes to each in turn", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const next = changed(changed(one, "mm_one_first"), "mm_one_second");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.textContent).toBe("Catch up 2");
+      expect([...page.document.querySelectorAll(".node-group.unseen")].map((el) => el.getAttribute("data-node-id")).sort()).toEqual(["mm_one_first", "mm_one_second"]);
+      expect(page.document.querySelector(".node-group.unseen .node-age")?.textContent).toContain("just now");
+
+      page.press("body", "n");
+      await page.settle();
+      expect(page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id")).toBe("mm_one_first");
+      expect(page.document.querySelector("#catch-up-btn")?.textContent).toBe("Catch up 1");
+
+      page.click("#mark-seen-btn");
+      await page.settle();
+      expect(page.document.querySelector("#catch-up-btn")?.hasAttribute("hidden")).toBe(true);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
+    it("marks a session that changed after you left it, in the list and on the overview", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const page = openViewer({ docs: [one, two] });
+      await page.settle();
+      page.click('.session-item[data-session-id="mm_two"] .session-title-text');
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(false);
+
+      const next = changed(one, "mm_one_first");
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(page.row("mm_one")?.classList.contains("unseen")).toBe(true);
+      expect(page.row("mm_two")?.classList.contains("unseen")).toBe(false);
+      page.click("#overview-btn");
+      await page.settle();
+      expect(page.document.querySelector('.agent-card[data-session-id="mm_one"]')?.classList.contains("unseen")).toBe(true);
+
+      page.click('.agent-card[data-session-id="mm_one"]');
+      await page.settle();
+      expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
     });
   });
 });

@@ -6,8 +6,11 @@ import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml } from "./dom.js";
 import { repoName, worktreeName } from "./session-groups.js";
 import { sessionHash } from "./session-link.js";
-import { LIVE_WINDOW_MS, closeOverview, onSessionsChange, openOverview, selectSession, timeAgo } from "./sessions.js";
+import { LIVE_WINDOW_MS, closeOverview, onSessionsChange, openOverview, selectSession } from "./sessions.js";
+import { changedSince } from "./seen.js";
+import { seenOf } from "./seen-store.js";
 import { state } from "./state.js";
+import { timeAgo } from "./time.js";
 
 const board = byId("overview");
 const overviewBtn = byId("overview-btn");
@@ -16,14 +19,15 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const live = nowMs - new Date(s.updatedAt).getTime() < LIVE_WINDOW_MS;
   const place = [repoName(s), worktreeName(s)].filter(Boolean).join(" · ");
+  const unseen = changedSince(s, seenOf(s.id));
   const blocked = s.blockedTask
     ? `<div class="agent-task tone-blocked">✖ ${escXml(s.blockedTask)}</div>${s.blockedNote ? `<div class="agent-note">${escXml(s.blockedNote)}</div>` : ""}`
     : "";
   const active = s.activeTask ? `<div class="agent-task tone-in_progress">◐ ${escXml(s.activeTask)}</div>` : "";
   return `
-    <a class="agent-card" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
-      <div class="agent-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}<span>${escXml(s.title)}</span></div>
-      <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt)].filter(Boolean).join(" · "))}</div>
+    <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
+      <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}<span>${escXml(s.title)}</span></div>
+      <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(" · "))}</div>
       ${blocked}${active}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>

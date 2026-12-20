@@ -65,6 +65,8 @@ viewer/
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)
   agent-lanes.ts   The overview's lanes, and which live changes to announce (pure, unit-tested)
+  seen.ts          What changed since you last looked at a session (pure, unit-tested)
+  seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
   tsconfig.json    DOM type-check, starting from app.ts

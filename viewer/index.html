@@ -661,6 +661,22 @@
     pointer-events: none;
   }
 
+  .node-age { fill: var(--muted); font-weight: 400; }
+
+  /* Changed since you last looked: a blue dot on cards, sessions and overview cards. */
+  .node-unseen-dot { fill: var(--blue); }
+  .unseen-dot {
+    width: 7px;
+    height: 7px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: var(--blue);
+    flex-shrink: 0;
+  }
+  .session-item.unseen .session-title-text, .agent-card.unseen .agent-title { font-weight: 700; }
+  .catch-up:not([disabled]) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); }
+  .controls [hidden] { display: none; }
+
   .node-meta-text {
     fill: var(--muted);
     font-size: 10.5px;
@@ -1096,7 +1112,6 @@
   body.overview-open #viewport,
   body.overview-open #sidebar,
   body.overview-open .view-switcher,
-  body.overview-open .progress-summary,
   body.overview-open #sync-git-btn,
   body.overview-open #sidebar-toggle { display: none; }
 
@@ -1536,6 +1551,8 @@
         <button id="zoom-focus" class="secondary" title="Center the task the agent is working on at full size">◎ Focus</button>
         <button id="zoom-in" class="secondary" title="Zoom in">+</button>
         <button id="fold-btn" class="secondary">Fold done</button>
+        <button id="catch-up-btn" class="secondary catch-up" hidden title="Go to the next card that changed since you last looked ( n )">Catch up</button>
+        <button id="mark-seen-btn" class="secondary" hidden title="Mark every card as seen" aria-label="Mark every card as seen">✓</button>
         <button id="legend-toggle" class="secondary" title="Show/hide the legend" aria-label="Show or hide the legend" aria-controls="legend">?</button>
       </div>
     </div>

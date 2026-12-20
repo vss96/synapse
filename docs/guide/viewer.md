@@ -82,7 +82,7 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
-Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
+Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
 
 The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
 
@@ -96,11 +96,21 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **Fit**: show the whole map.
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
+- **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
 - **?**: show or hide the legend.
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
+
+## What changed since you last looked
+
+The viewer remembers, in your browser, what each session looked like when you last left it. When you come back, every card the agent changed since then has a blue dot in its top right corner, and so do the cards that change while you watch. A session that changed since you left it has a blue dot and a bold title in the session list and on the overview. A session you have never opened in this browser has no dots: everything in it would be new.
+
+- **Catch up N**, in the controls, goes to the card that changed longest ago of those you haven't seen and opens it in the Inspector. Press it again, or press <kbd>n</kbd>, for the next one. It shows only while there's something to catch up on.
+- Selecting a card any other way also counts as seeing it.
+- **✓** beside it marks every card as seen.
+- Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen.
 
 ## Find on the map
 
@@ -130,6 +140,7 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 |---|---|---|
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
+| <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |

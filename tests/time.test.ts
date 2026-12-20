@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { dayLabel } from "../viewer/time.js";
+import { dayLabel, timeAgo } from "../viewer/time.js";
 
 // Local dates, so the tests pass in any time zone.
 const now = new Date(2026, 9, 22, 9, 30);
@@ -28,5 +28,23 @@ describe("viewer day labels", () => {
       expect(dayLabel(at(2026, 0, day, 0, 5), late)).toBe("Today");
       expect(dayLabel(at(2026, 0, day - 1, 0, 5), late)).toBe("Yesterday");
     }
+  });
+});
+
+describe("viewer relative times", () => {
+  const nowMs = Date.parse("2026-10-22T09:30:00.000Z");
+  const ago = (seconds: number) => new Date(nowMs - seconds * 1000).toISOString();
+
+  it("rounds down to the largest unit", () => {
+    expect(timeAgo(ago(30), nowMs)).toBe("just now");
+    expect(timeAgo(ago(5 * 60 + 59), nowMs)).toBe("5m ago");
+    expect(timeAgo(ago(3 * 3600), nowMs)).toBe("3h ago");
+    expect(timeAgo(ago(2 * 86400 + 5), nowMs)).toBe("2d ago");
+  });
+
+  it("calls a time a little in the future just now, and says nothing for no time", () => {
+    expect(timeAgo(ago(-20), nowMs)).toBe("just now");
+    expect(timeAgo("", nowMs)).toBe("");
+    expect(timeAgo("not a date", nowMs)).toBe("");
   });
 });

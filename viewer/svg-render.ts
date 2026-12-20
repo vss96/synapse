@@ -12,8 +12,9 @@ import { ROOT, latestActiveTask, layoutTree, type ViewMode } from "./layout.js";
 import { routeBounds, routeLinks } from "./link-routing.js";
 import { openSidebar } from "./panels.js";
 import { updateTabUI } from "./sidebar.js";
-import { isHighlighted, nodeById, render, selectNode, state } from "./state.js";
+import { isHighlighted, nodeById, render, selectNode, state, unseenCards } from "./state.js";
 import { fitLine, wrapLines, type Measure } from "./text-fit.js";
+import { timeAgo } from "./time.js";
 
 const CARD_W = 235;
 /** What's left of a card's width for its text, between the padding on both sides. */
@@ -110,6 +111,8 @@ export function renderMap(doc: MindmapDocument | null): void {
   followActiveTask(doc);
 
   const nodes = doc.nodes;
+  const nowMs = Date.now();
+  const unseen = new Set(unseenCards().map((n) => n.id));
   const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed);
   if (!layout) {
     svg.innerHTML = "";
@@ -180,6 +183,7 @@ export function renderMap(doc: MindmapDocument | null): void {
     if (selected) classes.push("selected");
     if (isHighlighted(node)) classes.push("file-highlighted");
     if (context.has(id)) classes.push("context");
+    if (unseen.has(id)) classes.push("unseen");
 
     const topY = py - p.h / 2;
     let cursorY = topY + 20;
@@ -198,7 +202,9 @@ export function renderMap(doc: MindmapDocument | null): void {
     if (node.type !== "root" && (typeLabel || stLabel)) {
       cursorY += 16;
       const combined = [typeLabel, stLabel].filter(Boolean).join("  ·  ");
-      innerContent += `<text class="node-status-pill svg-tone ${tone ? toneClass(tone) : ""}" x="${px + 12}" y="${cursorY}">${escXml(combined)}</text>`;
+      // When the agent last changed the card, so the eye finds where the work is happening now.
+      const age = timeAgo(node.updatedAt, nowMs);
+      innerContent += `<text class="node-status-pill svg-tone ${tone ? toneClass(tone) : ""}" x="${px + 12}" y="${cursorY}">${escXml(combined)}${age ? `<tspan class="node-age">  ·  ${escXml(age)}</tspan>` : ""}</text>`;
     }
 
     // Notes preview row
@@ -237,6 +243,7 @@ export function renderMap(doc: MindmapDocument | null): void {
         <title>${escXml(node.notes ? `${title}\n\n${node.notes}` : title)}</title>
         ${selected ? `<rect class="node-select-ring" x="${px - 5}" y="${topY - 5}" width="${p.w + 10}" height="${p.h + 10}"/>` : ""}
         <rect class="node-rect" x="${px}" y="${topY}" width="${p.w}" height="${p.h}"/>
+        ${unseen.has(id) ? `<circle class="node-unseen-dot" cx="${px + p.w - 10}" cy="${topY + 10}" r="4"><title>Changed since you last looked</title></circle>` : ""}
         ${innerContent}
         ${hiddenCards === undefined ? "" : foldPillHtml(px + p.w, py, hiddenCards)}
       </g>`;

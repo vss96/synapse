@@ -5,6 +5,8 @@ import type { MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableM
 import { kindOf, nodeChanges } from "./display.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
+import { seeNode, unseenNodes } from "./seen.js";
+import { saveSeen, seenOf } from "./seen-store.js";
 import type { StatusFilter } from "./session-filter.js";
 import { isOverviewHash, sessionIdFromHash } from "./session-link.js";
 
@@ -89,11 +91,21 @@ export function resetSelection(): void {
   resetFileList();
 }
 
-/** Select a card. A file highlight belongs to the card it was picked on, so it ends here. */
+/** Select a card. A file highlight belongs to the card it was picked on, so it ends here. Picking a card sees it. */
 export function selectNode(id: string): void {
   if (id !== state.selectedNodeId) resetFileList();
   state.selectedNodeId = id;
   state.highlightedFilePath = null;
+  const doc = state.currentDoc;
+  const node = doc && state.currentId ? nodeById(doc, id) : undefined;
+  const seen = state.currentId ? seenOf(state.currentId) : undefined;
+  if (doc && node && seen) saveSeen(doc.id, seeNode(doc, seen, node));
+}
+
+/** The open session's cards changed since you last saw them, oldest change first. None for a file from disk. */
+export function unseenCards(): MindmapNode[] {
+  const seen = state.currentId ? seenOf(state.currentId) : undefined;
+  return state.currentDoc && seen ? unseenNodes(state.currentDoc, seen) : [];
 }
 
 let draw = () => {};

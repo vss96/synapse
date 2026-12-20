@@ -3,7 +3,7 @@
 import { isTask, CHANGE_KINDS as KIND_ORDER } from "../src/model/kinds.js";
 import { aggregateFiles } from "../src/model/file-stats.js";
 import type { MindmapDocument } from "../src/model/schema.js";
-import { setViewMode } from "./canvas.js";
+import { setViewMode, showNode } from "./canvas.js";
 import { saveCollapsed } from "./collapse.js";
 import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
 import { byId, errorMessage, serverJson } from "./dom.js";
@@ -12,9 +12,11 @@ import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
 import { renderOverview } from "./overview.js";
-import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
-import { renderSidebar } from "./sidebar.js";
-import { onRender, render, state } from "./state.js";
+import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
+import { renderSidebar, updateTabUI } from "./sidebar.js";
+import { onRender, render, state, unseenCards } from "./state.js";
+import { markAllSeen } from "./seen-store.js";
+import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
 import { toast } from "./toast.js";
 
@@ -51,7 +53,8 @@ function updateHeaderProgress(doc: MindmapDocument | null) {
   const txt = byId("progress-text");
   const filesTabBtn = byId("tab-files-btn");
 
-  if (!doc) {
+  // The overview is about every session, so one session's progress would mislead there.
+  if (!doc || state.overview) {
     wrap.style.display = "none";
     filesTabBtn.textContent = "Changes (0)";
     return;
@@ -82,6 +85,49 @@ function updateFoldButton(doc: MindmapDocument | null) {
   foldBtn.toggleAttribute("disabled", !doc || (!anyFolded && finishedBranches(doc).length === 0));
 }
 
+const catchUpBtn = byId("catch-up-btn");
+const markSeenBtn = byId("mark-seen-btn");
+
+/** The catch-up buttons show only while something changed since you last looked. */
+function updateCatchUp() {
+  const count = unseenCards().length;
+  catchUpBtn.hidden = count === 0;
+  markSeenBtn.hidden = count === 0;
+  catchUpBtn.textContent = `Catch up ${count}`;
+  catchUpBtn.setAttribute("aria-label", `Go to the next of ${count} card${count === 1 ? "" : "s"} that changed since you last looked`);
+}
+
+/** Go to the card that changed longest ago of those you haven't seen, and show it in the Inspector. */
+function catchUp() {
+  const next = unseenCards()[0];
+  if (!next) return;
+  state.activeTab = "inspector";
+  updateTabUI();
+  openSidebar();
+  showNode(next.id);
+}
+
+catchUpBtn.onclick = catchUp;
+markSeenBtn.onclick = () => {
+  if (!state.currentDoc || !state.currentId) return;
+  markAllSeen(state.currentDoc);
+  render();
+};
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+  if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !state.overview) catchUp();
+});
+
+// What you had on screen counts as seen once you leave, by closing or reloading the tab too.
+window.addEventListener("pagehide", leaveSession);
+
+// Keep the cards' "5m ago" current while nothing else redraws them.
+setInterval(() => {
+  if (state.currentDoc && !state.overview && document.visibilityState === "visible") render();
+}, 60_000);
+
 foldBtn.onclick = () => {
   const doc = state.currentDoc;
   if (!doc) return;
@@ -102,6 +148,7 @@ onRender(() => {
   renderSidebar(doc);
   renderMap(doc);
   updateFoldButton(doc); // after the map: drawing it can unfold a branch for the agent's new task
+  updateCatchUp();
   updateMapSearchCount(doc);
 });
 

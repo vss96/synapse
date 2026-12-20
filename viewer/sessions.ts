@@ -11,6 +11,9 @@ import { STATUS_FILTERS, inOrder, isFinished, isIdle, sessionsInView, visibleSes
 import { ARCHIVED_GROUP, groupSessions, repoName, worktreeName } from "./session-groups.js";
 import { OVERVIEW_HASH, isOverviewHash, sessionHash, sessionIdFromHash } from "./session-link.js";
 import { nodeById, render, resetSelection, state } from "./state.js";
+import { timeAgo } from "./time.js";
+import { changedSince } from "./seen.js";
+import { markAllSeen, seenOf } from "./seen-store.js";
 import { toast } from "./toast.js";
 
 /** A change the server pushes to every open page. */
@@ -22,10 +25,17 @@ export type ViewerEvent =
 
 type SessionEvent = Exclude<ViewerEvent, { type: "connected" }>;
 
+/** Leaving the open session: everything it showed has been seen. */
+export function leaveSession(): void {
+  if (state.currentDoc && state.currentId === state.currentDoc.id) markAllSeen(state.currentDoc);
+}
+
 export function loadMindmap(doc: MindmapDocument): void {
   if (doc.id !== state.currentDoc?.id) {
     requestFreshView();
     state.collapsed = loadCollapsed(doc.id);
+    // A session opened for the first time has nothing new in it: there's nothing to compare with.
+    if (!seenOf(doc.id)) markAllSeen(doc);
   }
   state.currentDoc = doc;
   state.currentId = doc.id;
@@ -59,15 +69,6 @@ const sessionList = byId("session-list");
 const archivedToggle = byId("archived-toggle");
 const recentToggle = byId("recent-toggle");
 const statusButtons = document.querySelectorAll<HTMLElement>("#session-status button");
-
-export function timeAgo(iso: string): string {
-  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (!iso || Number.isNaN(s)) return "";
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
 
 const COLLAPSED_GROUPS_KEY = "synapse.collapsedGroups";
 const RECENT_KEY = "synapse.sessionsRecent";
@@ -124,12 +125,13 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean) {
   const nowMs = Date.now();
   const live = nowMs - new Date(s.updatedAt).getTime() < LIVE_WINDOW_MS;
   const idle = isIdle(s, nowMs);
+  const unseen = !(open && !state.overview) && changedSince(s, seenOf(s.id));
   const actions = s.archivedAt
     ? `<button class="session-action" data-action="restore" data-focus="restore:${escXml(s.id)}" title="Restore this session">Restore</button>${deleteButton(s.id)}`
     : `<button class="session-action" data-action="archive" data-focus="archive:${escXml(s.id)}" title="Archive this session">Archive</button>`;
   return `
-    <div class="session-item ${open ? "active" : ""} ${s.archivedAt ? "archived" : ""}" data-session-id="${escXml(s.id)}" title="${escXml(s.title)}${s.workspacePath ? `\n${escXml(s.workspacePath)}` : ""}">
-      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a>${stateBadge(s)}</div>
+    <div class="session-item ${open ? "active" : ""} ${s.archivedAt ? "archived" : ""} ${unseen ? "unseen" : ""}" data-session-id="${escXml(s.id)}" title="${escXml(s.title)}${s.workspacePath ? `\n${escXml(s.workspacePath)}` : ""}">
+      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a>${stateBadge(s)}</div>
       <div class="session-sub">${escXml(timeAgo(s.updatedAt))}${placeHtml(s, flat)}
         <span class="session-actions">${actions}</span>
       </div>
@@ -399,6 +401,7 @@ statusButtons.forEach((el) => {
 
 /** Switch to a session, leaving the URL as it is. */
 async function showSession(id: string) {
+  if (id !== state.currentId) leaveSession();
   // The map was hidden behind the overview, so its camera has nothing to go on.
   if (state.overview) requestFreshView();
   state.overview = false;
@@ -442,6 +445,7 @@ async function followUrl() {
 function setOverview(on: boolean) {
   if (state.overview === on) return;
   if (!on) requestFreshView(); // the map was hidden, so its camera has nothing to go on
+  else leaveSession();
   state.overview = on;
   closeDrawer();
   renderSessions();
@@ -514,6 +518,7 @@ export async function leaveDeletedSession(): Promise<void> {
  */
 export function openLocalFile(doc: MindmapDocument, fileName: string): void {
   requestFreshView();
+  leaveSession();
   state.overview = false;
   state.localFile = fileName;
   state.currentDoc = doc;
