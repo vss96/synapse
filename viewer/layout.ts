@@ -13,6 +13,9 @@ export type ViewMode = (typeof VIEW_MODES)[number];
 /** The well-known root id (schema.ts's ROOT_ID can't be imported: it would bundle zod). */
 export const ROOT = "root" as NodeId;
 
+/** Which way a branch grows from the root: right (1), or left (-1) in the centered layout. */
+export type Side = 1 | -1;
+
 /** A card's place: `x` is its left edge and `y` its vertical center, in scene coordinates. */
 export interface NodeBox {
   x: number;
@@ -20,11 +23,14 @@ export interface NodeBox {
   w: number;
   h: number;
   depth: number;
+  /** The side of the root it's on; the root itself has none. */
+  side?: Side;
 }
 
 /** A run of leaf siblings wrapped into rows; the frame is the box, and one edge leads to it from `parent`. */
 export interface Grid extends Box {
   parent: NodeId;
+  side: Side;
   /** In reading order: left to right, then top to bottom. */
   members: NodeId[];
 }
@@ -158,11 +164,36 @@ function gridBlock(members: MindmapNode[], sizes: Map<NodeId, Size>): Block {
   return { kind: "grid", members, cols, colW, rowH, w, h };
 }
 
+/** The cards a block holds. */
+const blockNodes = (block: Block) => (block.kind === "node" ? [block.node] : block.members);
+
+/**
+ * The root's branches for each side of the centered layout. With both a plan and a mental model, the
+ * plan goes right and the mental model left; otherwise the first half goes right and the rest left,
+ * balanced by height, so each side still reads top to bottom in the plan's order.
+ */
+function splitSides(doc: MindmapDocument, blocks: readonly Block[]): { right: Block[]; left: Block[] } {
+  const hld = (b: Block) => blockNodes(b).some((n) => isHldBranchNode(doc, n));
+  const right = blocks.filter((b) => !hld(b));
+  const left = blocks.filter(hld);
+  if (right.length > 0 && left.length > 0) return { right, left };
+  const total = blocks.reduce((sum, b) => sum + b.h, 0);
+  let height = 0;
+  const cut = blocks.findIndex((b) => (height += b.h) >= total / 2);
+  return { right: blocks.slice(0, cut + 1), left: blocks.slice(cut + 1) };
+}
+
+export interface LayoutOptions {
+  /** The root in the middle, with branches growing to both sides, instead of all to the right. */
+  centered?: boolean;
+}
+
 export function layoutTree(
   doc: MindmapDocument,
   mode: ViewMode,
   sizeOf: (node: MindmapNode) => Size,
   collapsed: ReadonlySet<string> = new Set(),
+  { centered = false }: LayoutOptions = {},
 ): Layout | null {
   const root = doc.nodes[ROOT];
   if (!root) return null;
@@ -211,27 +242,29 @@ export function layoutTree(
   const levelGap = doc.links.length > 0 ? LINKED_LEVEL_GAP : LEVEL_GAP;
   const positions = new Map<NodeId, NodeBox>();
   const grids: Grid[] = [];
-  function assign(node: MindmapNode, x: number, centerY: number, depth: number) {
+  function assign(node: MindmapNode, x: number, centerY: number, depth: number, side: Side | undefined) {
     const m = measured.get(node.id);
     if (!m) return;
     const { size, blocks } = m;
-    positions.set(node.id, { x, y: centerY, w: size.w, h: size.h, depth });
-    if (blocks.length === 0) return;
+    positions.set(node.id, { x, y: centerY, w: size.w, h: size.h, depth, ...(side ? { side } : {}) });
+    if (blocks.length > 0) place(node, blocks, x + size.w + levelGap, centerY, depth, side ?? 1);
+  }
 
-    const childX = x + size.w + levelGap;
+  /** Stack `blocks`, the children of `node`, in a column at `childX` centered on `centerY`. */
+  function place(node: MindmapNode, blocks: readonly Block[], childX: number, centerY: number, depth: number, side: Side) {
     const totalH = blocks.reduce((sum, b) => sum + b.h, 0) + SIBLING_GAP * (blocks.length - 1);
     let cursorY = centerY - totalH / 2;
     for (const block of blocks) {
       if (block.kind === "node") {
-        assign(block.node, childX, cursorY + block.h / 2, depth + 1);
+        assign(block.node, childX, cursorY + block.h / 2, depth + 1, side);
       } else {
         // The frame reaches into the gap on the left, so grid cards line up with their siblings.
-        grids.push({ parent: node.id, members: block.members.map((n) => n.id), x: childX - GRID_PAD, y: cursorY, w: block.w, h: block.h });
+        grids.push({ parent: node.id, side, members: block.members.map((n) => n.id), x: childX - GRID_PAD, y: cursorY, w: block.w, h: block.h });
         let rowTop = cursorY + GRID_PAD;
         block.rowH.forEach((rh, r) => {
           block.members.slice(r * block.cols, (r + 1) * block.cols).forEach((n, c) => {
             const s = sizes.get(n.id) ?? { w: 0, h: 0 };
-            positions.set(n.id, { x: childX + c * (block.colW + GRID_GAP), y: rowTop + rh / 2, w: s.w, h: s.h, depth: depth + 1 });
+            positions.set(n.id, { x: childX + c * (block.colW + GRID_GAP), y: rowTop + rh / 2, w: s.w, h: s.h, depth: depth + 1, side });
           });
           rowTop += rh + GRID_GAP;
         });
@@ -240,6 +273,25 @@ export function layoutTree(
     }
   }
 
-  assign(root, 60, Math.max(300, rootH / 2 + 40), 0);
+  const rootM = measured.get(root.id);
+  if (!centered || !rootM || rootM.blocks.length < 2) {
+    assign(root, 60, Math.max(300, rootH / 2 + 40), 0, undefined);
+    return { positions, grids, context, branches };
+  }
+
+  // Centered: each side is laid out like the right-hand tree, and the left one is then mirrored about the root.
+  const { right, left } = splitSides(doc, rootM.blocks);
+  const sideH = (blocks: readonly Block[]) => blocks.reduce((sum, b) => sum + b.h, 0) + SIBLING_GAP * Math.max(0, blocks.length - 1);
+  const centerY = Math.max(300, Math.max(rootM.size.h, sideH(right), sideH(left)) / 2 + 40);
+  const rootX = 60;
+  const childX = rootX + rootM.size.w + levelGap;
+  positions.set(root.id, { x: rootX, y: centerY, w: rootM.size.w, h: rootM.size.h, depth: 0 });
+  place(root, right, childX, centerY, 0, 1);
+  const placedRight = new Set(positions.keys());
+  const gridsRight = grids.length;
+  place(root, left, childX, centerY, 0, -1);
+  const mirror = (x: number, w: number) => 2 * rootX + rootM.size.w - x - w;
+  for (const [id, box] of positions) if (!placedRight.has(id)) box.x = mirror(box.x, box.w);
+  for (const grid of grids.slice(gridsRight)) grid.x = mirror(grid.x, grid.w);
   return { positions, grids, context, branches };
 }
