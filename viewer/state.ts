@@ -45,6 +45,8 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The map is laid out with the root in the middle, branches growing to both sides. */
+  centered: boolean;
   /** The overview board of every session is showing instead of the open session's map. */
   overview: boolean;
 }
@@ -73,6 +75,7 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  centered: false,
   overview: isOverviewHash(location.hash),
 };
 
