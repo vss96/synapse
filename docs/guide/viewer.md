@@ -103,8 +103,11 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 
 ## Keyboard
 
+Press <kbd>?</kbd>, or click **⌨ Keyboard shortcuts** in the legend, to see these keys in the viewer.
+
 | Key | Where | What it does |
 |---|---|---|
+| <kbd>?</kbd> | Anywhere | Show or hide the list of shortcuts |
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |

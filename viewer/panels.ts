@@ -84,6 +84,8 @@ legendToggle.onclick = () => {
 
 document.addEventListener("keydown", (e) => {
   const t = e.target;
+  // Keys inside a dialog belong to it: Esc there closes the dialog, not the panels behind it.
+  if (t instanceof Element && t.closest("dialog")) return;
   const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
   if (e.key === "]" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     toggleSidebar();

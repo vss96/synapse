@@ -54,6 +54,7 @@ viewer/
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
   toast.ts         Short messages, with an optional Undo
+  shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
   display.ts       Labels, glyphs, tones and tallies
   dom.ts           DOM and text helpers
   layout.ts        Tree layout: views, folding, card positions, wrapped grids (pure, unit-tested)

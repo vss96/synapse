@@ -1179,6 +1179,52 @@
     gap: 5px;
   }
 
+  .legend-shortcuts {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--blue);
+    cursor: pointer;
+  }
+  .legend-shortcuts:hover { text-decoration: underline; }
+  .legend kbd, .shortcut-table kbd {
+    font-family: inherit;
+    font-size: 10.5px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0 5px;
+  }
+
+  .shortcuts {
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(100vh - 64px);
+    /* The page resets every margin; a modal dialog centres itself with auto margins. */
+    margin: auto;
+    padding: 16px 18px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 30px var(--shadow);
+  }
+  .shortcuts::backdrop { background: rgba(0, 0, 0, 0.5); }
+  .shortcuts-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .shortcuts-head h2 { margin: 0; font-size: 15px; }
+  .shortcut-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .shortcut-table td { padding: 6px 8px 6px 0; border-top: 1px solid var(--border); vertical-align: top; }
+  .shortcut-table tr:first-child td { border-top: none; }
+  .shortcut-keys { white-space: nowrap; }
+  .shortcut-where { color: var(--muted); white-space: nowrap; }
+
   .legend-swatch {
     width: 10px;
     height: 10px;
@@ -1421,6 +1467,7 @@
         <div class="legend-item legend-concept"><span class="legend-swatch tone-hypothesis"></span> 💡 Hypothesis</div>
         <div class="legend-item legend-concept"><span class="legend-swatch tone-risk"></span> ⚠️ Risk</div>
         <div class="legend-item" id="legend-kinds"></div>
+        <button class="legend-item legend-shortcuts" id="shortcuts-btn" type="button" aria-haspopup="dialog" aria-controls="shortcuts">⌨ Keyboard shortcuts <kbd>?</kbd></button>
       </div>
       <div class="controls">
         <button id="zoom-out" class="secondary" title="Zoom out">−</button>
@@ -1442,6 +1489,14 @@
     <div class="sidebar-content" id="sidebar-content" role="tabpanel" tabindex="-1"></div>
   </aside>
 </div>
+
+<dialog id="shortcuts" class="shortcuts" aria-labelledby="shortcuts-title">
+  <div class="shortcuts-head">
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <button id="shortcuts-close" class="secondary" type="button" aria-label="Close">✕</button>
+  </div>
+  <div id="shortcuts-list"></div>
+</dialog>
 
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 

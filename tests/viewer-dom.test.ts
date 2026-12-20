@@ -31,7 +31,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Element", "HTMLElement", "HTMLInputElement", "HTMLButtonElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
+  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -510,6 +510,54 @@ describe("viewer page", () => {
 
     page.click(card("mm_one_phase"));
     expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+  });
+
+  describe("keyboard shortcuts", () => {
+    const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
+    const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");
+
+    it("shows and hides the list with ?", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(isOpen(page)).toBe(false);
+
+      page.press("body", "?");
+      expect(isOpen(page)).toBe(true);
+      expect(dialog(page)?.querySelectorAll("tr").length).toBeGreaterThan(5);
+      expect(dialog(page)?.textContent).toContain("Go to the find box");
+
+      page.press("#shortcuts-close", "?");
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("opens from the legend and closes with its button", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.click("#shortcuts-btn");
+      expect(isOpen(page)).toBe(true);
+      page.click("#shortcuts-close");
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("closes with Esc without clearing a highlight behind it", async () => {
+      const doc = plan("mm_one");
+      const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
+      worked.files.push({ path: "a.ts", action: "modify", changes: [], timestamp: doc.updatedAt });
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_file"]');
+      page.click(".file-path");
+      page.press("body", "?");
+      page.press("#shortcuts-close", "Escape");
+      expect(page.document.querySelector(".node-group.file-highlighted")).not.toBeNull();
+    });
+
+    it("leaves ? alone while you type", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.press("#map-search", "?");
+      expect(isOpen(page)).toBe(false);
+    });
   });
 
   it("walks the map with the arrow keys", async () => {

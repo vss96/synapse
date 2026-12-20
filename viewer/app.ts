@@ -11,6 +11,7 @@ import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, loadMindmap, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
+import "./shortcuts.js";
 import { renderSidebar } from "./sidebar.js";
 import { onRender, render, state } from "./state.js";
 import { renderMap } from "./svg-render.js";
