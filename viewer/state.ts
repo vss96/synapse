@@ -3,6 +3,7 @@
 import type { ChangeKind } from "../src/model/kinds.js";
 import type { MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableMindmap } from "../src/model/schema.js";
 import { kindOf, nodeChanges } from "./display.js";
+import type { Editor } from "./editor-link.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
 import type { StatusFilter } from "./session-filter.js";
@@ -43,6 +44,8 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The code editor that file links open in. */
+  editor: Editor;
 }
 
 /** File lists are rendered this many rows at a time: a session can have thousands. */
@@ -69,6 +72,7 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  editor: "vscode",
 };
 
 /** Back to an unfiltered first page, for a different list of files. */
