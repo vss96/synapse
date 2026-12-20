@@ -592,7 +592,7 @@ describe("viewer page", () => {
     it("lists every key the guide's Keyboard table does", async () => {
       const guide = readFileSync(path.join(ROOT_DIR, "docs", "guide", "viewer.md"), "utf-8");
       const table = guide.slice(guide.indexOf("## Keyboard"), guide.indexOf("\n## ", guide.indexOf("## Keyboard") + 1));
-      const documented = new Set([...table.matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => m[1]));
+      const documented = new Set([...table.matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => m[1] ?? ""));
       const page = openViewer({ docs: [plan("mm_one")] });
       await page.settle();
       const listed = new Set([...(dialog(page)?.querySelectorAll("kbd") ?? [])].map((el) => el.textContent));
