@@ -45,6 +45,8 @@ afterEach(async () => {
 function openViewer({ docs, items, unreadable = [], hash = "" }: Server) {
   const window = new Window({ url: `http://localhost:4040/${hash}` });
   windows.push(window);
+  // Pages on one origin share storage, as in a browser: each test starts from a fresh browser.
+  window.localStorage.clear();
   window.document.write(PAGE);
 
   const requests: string[] = [];
@@ -419,6 +421,8 @@ describe("viewer page", () => {
 
     it("holds while a row has keyboard focus, through redraws, until focus leaves the list", async () => {
       const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      // Tied, so the list keeps the server's order for them however fast the fixtures were made.
+      one.updatedAt = two.updatedAt;
       const page = openViewer({ docs: [one, two, three] });
       await page.settle();
       const link = page.row("mm_two")?.querySelector("a");
