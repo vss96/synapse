@@ -816,6 +816,22 @@ describe("viewer page", () => {
     });
   });
 
+  it("lays the map out around the root when asked, and remembers it", async () => {
+    const doc = plan("mm_one");
+    addChild(doc, { type: "component", label: "API", id: "mm_one_api" });
+    const page = openViewer({ docs: [doc] });
+    await page.settle();
+    const x = (id: string) => Number(page.document.querySelector(`.node-group[data-node-id="${id}"] .node-rect`)?.getAttribute("x"));
+    expect(x("mm_one_api")).toBeGreaterThan(x("root"));
+
+    page.click("#layout-btn");
+    await page.settle();
+    expect(page.document.querySelector("#layout-btn")?.getAttribute("aria-pressed")).toBe("true");
+    expect(x("mm_one_api")).toBeLessThan(x("root"));
+    expect(x("mm_one_phase")).toBeGreaterThan(x("root"));
+    expect(page.window.localStorage.getItem("synapse.centered")).toBe("1");
+  });
+
   describe("overview board", () => {
     const lane = (page: ReturnType<typeof openViewer>, name: string) =>
       [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));
