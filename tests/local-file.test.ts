@@ -21,6 +21,18 @@ describe("viewer local files", () => {
   }
   const timestamp = now();
 
+  it("rejects times the timeline can't place, and statuses it doesn't know", () => {
+    const bad: Array<(doc: MindmapDocument) => void> = [
+      (doc) => Reflect.set(doc, "updatedAt", "not-a-date"),
+      (doc) => Reflect.deleteProperty(doc, "createdAt"),
+      (doc) => doc.activityLog.push(JSON.parse('{"timestamp":"not-a-date","message":"x"}')),
+      (doc) => doc.activityLog.push(JSON.parse(`{"timestamp":"${timestamp}","message":"x","status":{"toString":0}}`)),
+      (doc) => doc.activityLog.push(JSON.parse(`{"timestamp":"${timestamp}","message":"x","status":"done"}`)),
+    ];
+    for (const breakIt of bad) expect(isMindmapDocument(tweaked(breakIt))).toBe(false);
+    expect(isMindmapDocument(tweaked((doc) => doc.activityLog.push({ timestamp, message: "x", status: "blocked" })))).toBe(true);
+  });
+
   it("rejects a file whose cards can't be drawn", () => {
     const badNodes: Array<(doc: MindmapDocument, task: ChildNode) => void> = [
       (_, task) => Reflect.deleteProperty(task, "status"),

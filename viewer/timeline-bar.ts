@@ -38,7 +38,7 @@ export function renderTimeline(): void {
   const marks = t.marks
     .map((m) => {
       const title = `${clock(m.at)} · ${m.message}`;
-      if (m.kind === "other" || !m.nodeId || !(m.nodeId in doc.nodes)) return `<div class="tl-tick" style="left:${pos(m.at)}" title="${escXml(title)}" aria-hidden="true"></div>`;
+      if (m.kind === "other" || !m.nodeId || !Object.hasOwn(doc.nodes, m.nodeId)) return `<div class="tl-tick" style="left:${pos(m.at)}" title="${escXml(title)}" aria-hidden="true"></div>`;
       return `<button class="tl-mark tl-mark-${m.kind}" style="left:${pos(m.at)}" data-tl-node="${escXml(m.nodeId)}" data-focus="tl-mark:${escXml(m.nodeId)}:${m.at}" title="${escXml(title)}" aria-label="${escXml(`${MARK_LABELS[m.kind]} at ${title}`)}"></button>`;
     })
     .join("");

@@ -35,6 +35,12 @@ describe("entryStatus", () => {
     expect(entryStatus(entry('Updated node "Ship it" → blocked, moved under "Plan"'))).toBe("blocked");
   });
 
+  it("matches only the whole message an update writes, so a label can't fake a status", () => {
+    expect(entryStatus(entry('Updated node "Ship" → blocked"'))).toBeUndefined();
+    expect(entryStatus(entry('Updated node "Say "hi"" → completed, removed 2 file touch(es)'))).toBe("completed");
+    expect(entryStatus(entry('Started task "Ship it"'), false)).toBeUndefined();
+  });
+
   it("finds no status in other entries", () => {
     expect(entryStatus(entry('Updated node "Ship it"'))).toBeUndefined();
     expect(entryStatus(entry('Task "Ship it" marked done'))).toBeUndefined();
@@ -85,6 +91,37 @@ describe("sessionTimeline", () => {
     const entries: Logged[] = Array.from({ length: LOG_LIMIT }, (_, i) => [100 + i, `entry ${i}`]);
     const t = sessionTimeline(session(entries), ms(300));
     expect([t.start, t.truncated]).toEqual([ms(100), true]);
+  });
+
+  it("reads messages as status changes only in entries older than the first that records its status", () => {
+    const t = sessionTimeline(
+      session([
+        [0, 'Updated node "Task A" → blocked', "a"],
+        [5, 'Task "Task A" marked in_progress', "a", "in_progress"],
+        [6, 'Updated node "Task B" → blocked', "b"], // a notes update on a task whose label ends that way
+      ]),
+      ms(10),
+    );
+    expect(t.blocked).toEqual([{ from: ms(0), to: ms(5), nodeId: "a", label: "Task A" }]);
+  });
+
+  it("never runs backwards when the clock steps back between writes", () => {
+    const t = sessionTimeline(session([[0, "Created"], [10, "blocked a", "a", "blocked"], [8, "a resumed", "a", "in_progress"]]), ms(20));
+    expect(t.blocked).toEqual([{ from: ms(10), to: ms(10), nodeId: "a", label: "Task A" }]);
+    expect(t.marks.map((m) => m.at)).toEqual([ms(0), ms(10), ms(10)]);
+  });
+
+  it("ends a task's blocked time when it's removed", () => {
+    const doc = session([[0, "Created"], [2, "blocked b", "b", "blocked"], [5, 'Removed node "Task B" (1 node(s))']]);
+    Reflect.deleteProperty(doc.nodes, "b");
+    expect(sessionTimeline(doc, ms(30)).blocked).toEqual([{ from: ms(2), to: ms(5), nodeId: "b" }]);
+  });
+
+  it("in a full log, keeps a task blocked from the start when the entry that blocked it is gone, and shows no quiet", () => {
+    const entries: Logged[] = Array.from({ length: LOG_LIMIT }, (_, i) => [100 + i * 20, `entry ${i}`]);
+    const t = sessionTimeline(session(entries, { a: "blocked" }), ms(100 + LOG_LIMIT * 20));
+    expect(t.blocked).toEqual([{ from: ms(100), to: t.end, nodeId: "a", label: "Task A" }]);
+    expect(t.quiet).toEqual([]);
   });
 
   it("copes with an empty log", () => {

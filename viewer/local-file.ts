@@ -53,10 +53,15 @@ function isTree(nodes: Record<string, unknown>): boolean {
 const isLink = (value: unknown, nodes: Record<string, unknown>): boolean =>
   isObject(value) && isString(value.id) && isString(value.from) && isString(value.to) && isString(value.label) && value.from in nodes && value.to in nodes;
 
-const isActivity = (value: unknown): boolean => isObject(value) && isString(value.timestamp) && isString(value.message);
+/** A time the viewer can place: the timeline measures with every one it's given. */
+const isTimestamp = (value: unknown): value is string => isString(value) && !Number.isNaN(Date.parse(value));
+
+const isActivity = (value: unknown): boolean =>
+  isObject(value) && isTimestamp(value.timestamp) && isString(value.message) && (value.status === undefined || (isString(value.status) && isTaskStatus(value.status)));
 
 export function isMindmapDocument(value: unknown): value is MindmapDocument {
   if (!isObject(value) || !isString(value.id) || !isString(value.title) || !isObject(value.nodes)) return false;
+  if (!isTimestamp(value.createdAt) || !isTimestamp(value.updatedAt)) return false;
   const { nodes, links, activityLog } = value;
   if (!Array.isArray(links) || !Array.isArray(activityLog) || !activityLog.every(isActivity)) return false;
   if (!links.every((l) => isLink(l, nodes))) return false;

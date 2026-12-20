@@ -121,10 +121,10 @@ The strip under the header shows the open session from when it started until now
 
 - A **blue dot** marks a task starting, a **green dot** a task completing and a **red dot** a task getting blocked. Click a dot to select its task on the map.
 - A **red stretch** is how long a task stayed blocked, until its next status change or until now. Click it to select the task.
-- A **hatched grey stretch** is 10 minutes or more with no activity, including the one running now.
+- A **hatched grey stretch** is 10 minutes or more with no activity, including the one running now. Once the activity log is full there are none: a full log drops the workspace watcher's file events, so a gap may not have been quiet.
 - Thin ticks are the session's other activity.
 
-Hover over any of them for the time and details. At the right, the strip sums up the session, for example **2h in all · 46m blocked · 1h 24m quiet**. The timeline is built from the [activity log](./how-it-works#activity-log), which keeps the latest 100 entries. When the log is full, the strip starts at its oldest entry and says **From …** instead of **Started …**.
+Hover over any of them for the time and details. At the right, the strip sums up the session, for example **2h in all · 46m blocked · 1h 24m quiet**. The timeline is built from the [activity log](./how-it-works#activity-log), which keeps the latest 100 entries. When the log is full, the strip starts at its oldest entry and says **From …** instead of **Started …**, and a task that was already blocked then is blocked from the start.
 
 ## Find on the map
 

@@ -43,23 +43,37 @@ export interface Timeline {
   open: boolean;
 }
 
+/** The whole message the server writes when an update changes a task's status. */
+const UPDATED_WITH_STATUS = /^Updated node ".*" → (\w+)(?:, moved under ".*")?(?:, removed \d+ file touch\(es\))?$/;
+
 /**
- * The status an entry set its task to. Entries record it since it was added to the log; older ones are
- * recognized by the messages the server writes for status changes.
+ * The status an entry set its task to. Entries record it since it was added to the log; with `legacy`,
+ * entries written before then are recognized by the messages the server writes for status changes.
  */
-export function entryStatus(entry: ActivityEntry): TaskStatus | undefined {
+export function entryStatus(entry: ActivityEntry, legacy = true): TaskStatus | undefined {
   if (entry.status) return entry.status;
-  if (!entry.nodeId) return undefined;
+  if (!legacy || !entry.nodeId) return undefined;
   if (entry.message.startsWith('Started task "')) return "in_progress";
-  const match = /^Task ".*" marked (\w+)$/.exec(entry.message) ?? /^Updated node ".*" → (\w+)/.exec(entry.message);
+  const match = /^Task ".*" marked (\w+)$/.exec(entry.message) ?? UPDATED_WITH_STATUS.exec(entry.message);
   const status = match?.[1];
   return status !== undefined && isTaskStatus(status) ? status : undefined;
 }
 
+/** A remove_node entry: the nodes it removed are gone from the map. */
+const isRemoval = (entry: ActivityEntry) => !entry.nodeId && entry.message.startsWith('Removed node "');
+
 const KIND_OF: Record<TaskStatus, MarkKind> = { in_progress: "started", completed: "completed", blocked: "blocked", planned: "other" };
 
 export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
-  const entries = [...doc.activityLog].reverse().map((entry) => ({ entry, at: Date.parse(entry.timestamp), status: entryStatus(entry) })); // oldest first
+  const log = [...doc.activityLog].reverse(); // oldest first, in the order they were written
+  // Once one entry records its status, later ones without it changed no status, whatever their message says.
+  const firstRecorded = log.findIndex((entry) => entry.status !== undefined);
+  // The clock can step back between writes: a stamp never precedes the one written before it.
+  let latest = -Infinity;
+  const entries = log.map((entry, i) => {
+    latest = Math.max(latest, Date.parse(entry.timestamp));
+    return { entry, at: latest, status: entryStatus(entry, firstRecorded === -1 || i < firstRecorded) };
+  });
   const first = entries[0]?.at;
   const last = Math.max(Date.parse(doc.updatedAt), ...entries.map((e) => e.at));
   const tasks = Object.values(doc.nodes).filter(isTask);
@@ -87,7 +101,15 @@ export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
     const label = labels.get(nodeId);
     blocked.push({ from, to, nodeId, ...(label !== undefined ? { label } : {}) });
   };
+  // A full log may have lost the entry that blocked a task: one still blocked, with no status change
+  // left in the log, has been blocked since before the log starts.
+  if (truncated) {
+    const changed = new Set(entries.flatMap(({ entry, status }) => (status && entry.nodeId ? [entry.nodeId] : [])));
+    for (const t of tasks) if (t.status === "blocked" && !changed.has(t.id)) blockedSince.set(t.id, start);
+  }
   for (const { entry, at, status } of entries) {
+    // Removing a task ends its blocked time. The entry doesn't say which nodes went, but they're gone now.
+    if (isRemoval(entry)) for (const nodeId of [...blockedSince.keys()]) if (!labels.has(nodeId)) close(nodeId, at);
     if (!status || !entry.nodeId) continue;
     close(entry.nodeId, at);
     if (status === "blocked") blockedSince.set(entry.nodeId, at);
@@ -95,10 +117,11 @@ export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
   for (const nodeId of [...blockedSince.keys()]) close(nodeId, end);
   blocked.sort((a, b) => a.from - b.from);
 
-  // Quiet stretches: between entries, and from the last one until now while the session is open.
+  // Quiet stretches: between entries, and from the last one until now while the session is open. Not
+  // once the log is full: it then drops the watcher's file events, so a gap may not have been quiet.
   const quiet: Span[] = [];
-  const points = entries.map((e) => e.at);
-  if (open) points.push(end);
+  const points = truncated ? [] : entries.map((e) => e.at);
+  if (open && !truncated) points.push(end);
   points.forEach((at, i) => {
     const prev = points[i - 1];
     if (prev !== undefined && at - prev >= QUIET_MS) quiet.push({ from: prev, to: at });
