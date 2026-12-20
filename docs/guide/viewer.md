@@ -113,6 +113,7 @@ The viewer remembers, in your browser, what each session looked like when you la
 - **✓** beside it marks every card as seen.
 - Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
 - Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
+- The [Activity tab](#activity-tab) marks the entries logged since you last looked.
 
 ## Find on the map
 
@@ -186,6 +187,8 @@ The Activity tab is a timeline of everything that happened in the session, newes
 Files that only the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picked up are left out at first, because there can be hundreds of them. Click **Auto-detected file changes (N)** to mix them in, and again to take them out. A session keeps 100 entries, and these are the first to go when it's full, so a busy workspace can't push out the history of what the agent did. The [Changes tab](#changes-tab) always lists every file.
 
 Click an entry to select its node and bring it into view. The tab stays open, so you can step through entries one by one, and the entries about the selected node are marked with a blue bar. Entries about a node that has since been removed can't be clicked.
+
+Entries logged since you [last looked](#what-changed-since-you-last-looked) are tagged **new**, and the tab counts them, for example **Activity (3 new)**. A **Seen before** line marks where the entries you'd already seen begin. Seeing a card, by selecting it or catching up, also counts for the entries about it. Click **Mark seen** at the top to mark everything as seen.
 
 ![Activity feed](../screenshots/activity-feed.png)
 

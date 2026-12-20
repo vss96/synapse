@@ -4,7 +4,7 @@
  * Pure, so it is unit-tested without a DOM; the browser's storage is in seen-store.ts.
  */
 
-import type { MindmapDocument, MindmapListItem, MindmapNode } from "../src/model/schema.js";
+import type { ActivityEntry, MindmapDocument, MindmapListItem, MindmapNode } from "../src/model/schema.js";
 
 export interface Seen {
   /** Everything updated up to this time has been seen. */
@@ -43,6 +43,18 @@ export function seeNode(doc: MindmapDocument, seen: Seen, node: MindmapNode): Se
   if (!isNewer(node.updatedAt, seenSince(seen, node))) return seen;
   const next = { at: seen.at, nodes: { ...seen.nodes, [node.id]: node.updatedAt } };
   return unseenNodes(doc, next).length === 0 ? seenAll(doc) : next;
+}
+
+/**
+ * Activity logged since you last looked, newest first like the log: entries after `at`, unless the card
+ * they're about has been seen one by one since they were logged.
+ */
+export function unseenEntries(doc: MindmapDocument, seen: Seen): ActivityEntry[] {
+  return doc.activityLog.filter((entry) => {
+    if (!isNewer(entry.timestamp, seen.at)) return false;
+    const card = entry.nodeId !== undefined && Object.hasOwn(seen.nodes, entry.nodeId) ? seen.nodes[entry.nodeId] : undefined;
+    return card === undefined || isNewer(entry.timestamp, card);
+  });
 }
 
 /** Whether a session changed after you last saw it. Sessions you've never opened don't count: all of it would be new. */

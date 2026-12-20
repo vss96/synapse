@@ -1,11 +1,11 @@
 /** What the viewer is showing right now. Modules read and change it, then call `render()`. */
 
 import type { ChangeKind } from "../src/model/kinds.js";
-import type { MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableMindmap } from "../src/model/schema.js";
+import type { ActivityEntry, MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableMindmap } from "../src/model/schema.js";
 import { kindOf, nodeChanges } from "./display.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
-import { seeNode, unseenNodes } from "./seen.js";
+import { seeNode, unseenEntries, unseenNodes } from "./seen.js";
 import { saveSeen, seenOf } from "./seen-store.js";
 import type { StatusFilter } from "./session-filter.js";
 import { isOverviewHash, sessionIdFromHash } from "./session-link.js";
@@ -118,6 +118,13 @@ export function unseenCards(): MindmapNode[] {
   const doc = openSessionDoc();
   const seen = doc ? seenOf(doc.id) : undefined;
   return doc && seen ? unseenNodes(doc, seen) : [];
+}
+
+/** The open session's activity logged since you last looked. */
+export function unseenActivity(): ActivityEntry[] {
+  const doc = openSessionDoc();
+  const seen = doc ? seenOf(doc.id) : undefined;
+  return doc && seen ? unseenEntries(doc, seen) : [];
 }
 
 let draw = () => {};

@@ -975,6 +975,34 @@ describe("viewer page", () => {
       expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
     });
 
+    it("marks the activity logged since you last looked", async () => {
+      const one = plan("mm_one");
+      one.activityLog.push({ timestamp: one.updatedAt, message: "Planned the work" });
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      next.activityLog.unshift({ timestamp: next.updatedAt, message: "Finished the first step", nodeId: NodeId.parse("mm_one_first") });
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      const tab = () => page.document.querySelector('.sidebar-tab[data-tab="activity"]');
+      expect(tab()?.textContent).toBe("Activity (1 new)");
+
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+      expect(page.document.querySelector(".activity-new-summary")?.textContent).toContain("1 new since you last looked");
+      expect(page.document.querySelectorAll(".activity-item.unseen").length).toBe(1);
+      // The entry you'd already seen sits below a divider.
+      expect(page.document.querySelector(".activity-seen-divider + .section-title + .activity-item")?.textContent).toContain("Planned the work");
+
+      page.click("[data-mark-seen]");
+      await page.settle();
+      expect(tab()?.textContent).toBe("Activity");
+      expect(page.document.querySelector(".activity-new-summary")).toBeNull();
+      expect(page.document.querySelectorAll(".activity-item.unseen").length).toBe(0);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
     it("keeps changes that arrived behind the overview unseen when you go elsewhere", async () => {
       const [one, two] = [plan("mm_one"), plan("mm_two")];
       const page = openViewer({ docs: [one, two] });
