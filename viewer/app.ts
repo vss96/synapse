@@ -11,6 +11,7 @@ import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
+import { notify } from "./notify.js";
 import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
@@ -177,10 +178,15 @@ byId("refresh-btn").onclick = reloadSessions;
 function announce(event: Extract<ViewerEvent, { type: "mindmap_updated" }>) {
   const before = state.sessions.find((s) => s.id === event.id);
   const change = attentionChange(before, event.item);
-  if (!change || (event.id === state.currentId && !state.overview)) return;
+  if (!change) return;
+  const open = () => void selectSession(event.id);
+  // A tab in the background can't show the open session either, so the desktop hears about every one.
+  const what = change.kind === "blocked" ? `Blocked${change.task ? `: ${change.task}` : ""}` : "Finished every task";
+  if (notify(event.item.title, what, `synapse:${event.id}`, open)) return;
+  if (event.id === state.currentId && !state.overview) return;
   const title = `“${event.item.title}”`;
   const message = change.kind === "blocked" ? `${title} is blocked${change.task ? `: ${change.task}` : ""}` : `${title} finished every task`;
-  toast(message, { error: change.kind === "blocked", action: { label: "Open", run: () => void selectSession(event.id) } });
+  toast(message, { error: change.kind === "blocked", action: { label: "Open", run: open } });
 }
 
 syncGitBtn.onclick = async () => {

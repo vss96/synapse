@@ -39,6 +39,7 @@ You don't have to watch the overview to notice a stuck agent:
 - When a session you aren't looking at gets a blocked task, a message names the session and the task, with an **Open** button. A message also says when one finishes its last task.
 - The browser tab counts the sessions that are blocked, for example **(2 blocked) Synapse**, so you can see it from another tab.
 - A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
+- For notifications on your desktop, click the bell (🔕) in the header and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. Click the bell (🔔) again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the bell.
 
 ## Sessions
 
