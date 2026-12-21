@@ -24,17 +24,33 @@ export function setReplyDraft(mindmapId: string, nodeId: string, text: string): 
 /** An answer that's only white space says nothing. */
 export const canReply = (answer: string): boolean => answer.trim() !== "";
 
-/** Line and paragraph separators, controls, and the marks that reorder text on screen. */
+/** The marks that only say which way the text around them runs. Real right-to-left text is full of them. */
+const DIRECTION_MARKS = /[\u061c\u200e\u200f]/g;
+
+/** Line and paragraph separators, controls, and the characters that reorder text on screen. */
 const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu;
 
+/** The flags of England, Scotland and Wales: a black flag, then the region spelled in tag characters. */
+const FLAGS = ["gbeng", "gbsct", "gbwls"]
+  .map((region) => `\\u{1f3f4}${[...region].map((c) => `\\u{${(0xe0000 + c.charCodeAt(0)).toString(16)}}`).join("")}\\u{e007f}`)
+  .join("|");
+
 /**
- * Characters that show nothing but that an agent still reads, so a whole sentence can hide in them. The
- * joiners and the two emoji variation selectors stay, because real words and emoji are written with them.
+ * Characters that show nothing but that an agent still reads, so a whole sentence can hide in them. What
+ * real words and emoji are written with stays ($1): the joiners, those three flags, and one variation
+ * selector right after a character it can change. Plain Latin letters have no variants.
  */
-const INVISIBLE = /(?![\u200c\u200d\ufe0e\ufe0f])\p{Default_Ignorable_Code_Point}/gu;
+const INVISIBLE = new RegExp(
+  `(${FLAGS}|[\\u200c\\u200d]` +
+    `|(?<=[\\p{L}\\p{N}\\p{P}\\p{S}])(?<![A-Za-z\\p{Default_Ignorable_Code_Point}])[\\ufe00-\\ufe0f]` +
+    `|(?<=\\p{Ideographic})[\\u{e0100}-\\u{e01ef}]` +
+    `|(?<=\\p{Script=Mongolian})(?<!\\p{Default_Ignorable_Code_Point})[\\u180b-\\u180d\\u180f])` +
+    `|\\p{Default_Ignorable_Code_Point}`,
+  "gu"
+);
 
 /** Text written by an agent as it looks on screen, on one line. */
-const visible = (text: string): string => text.replace(UNSEEN, " ").replace(INVISIBLE, "");
+const visible = (text: string): string => text.replace(DIRECTION_MARKS, "").replace(UNSEEN, " ").replace(INVISIBLE, "$1");
 
 /**
  * A title or label in quotes, on one line. The message is pasted as your own words, so text written by an
@@ -49,14 +65,20 @@ const quoted = (text: string): string =>
     .map((line) => `> ${visible(line)}`.trimEnd())
     .join("\n");
 
-/** The message to paste to the agent. It reads the notes and label as they are now, not as when you started typing. */
-export function replyMessage(doc: Pick<MindmapDocument, "id" | "title">, task: Pick<TaskNode, "id" | "label" | "notes">, answer: string): string {
+/**
+ * The message to paste to the agent. It reads the task as it is now, not as when you started typing: one
+ * that's no longer blocked has other notes, and mustn't be set back to in progress.
+ */
+export function replyMessage(doc: Pick<MindmapDocument, "id" | "title">, task: Pick<TaskNode, "id" | "label" | "notes" | "status">, answer: string): string {
   const notes = task.notes?.trim();
+  const blocked = task.status === "blocked";
   return [
-    `Here is my answer to a blocked task in the Synapse mindmap ${named(doc.title)} (mindmapId: ${doc.id}).`,
+    `Here is my answer to a ${blocked ? "blocked " : ""}task in the Synapse mindmap ${named(doc.title)} (mindmapId: ${doc.id}).`,
     `Task: ${named(task.label)} (nodeId: ${task.id})`,
-    ...(notes ? [`What you were waiting on:\n${quoted(notes)}`] : []),
+    ...(notes ? [`${blocked ? "What you were waiting on" : "The task's notes"}:\n${quoted(notes)}`] : []),
     `My answer:\n${answer.trim()}`,
-    `Please call update_plan_status with mindmapId "${doc.id}", nodeId "${task.id}" and status "in_progress", then carry on with the task.`,
+    blocked
+      ? `Please call update_plan_status with mindmapId "${doc.id}", nodeId "${task.id}" and status "in_progress", then carry on with the task.`
+      : `The task is no longer marked blocked (it is ${task.status}), so take my answer into account where it still applies.`,
   ].join("\n\n");
 }

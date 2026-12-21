@@ -55,23 +55,52 @@ export function escXml(s: unknown): string {
 }
 
 /**
- * Set an element's content without losing the user's place: the element's scroll position, and keyboard
- * focus (with the caret), for controls marked `data-focus` with a key that stays the same between renders.
+ * Makes `nodes` the content of `el`, leaving in place each child marked `data-keep` that they have again
+ * under the same key: only its attributes and content are brought up to date. A text box that never leaves
+ * the page keeps its focus, caret, undo history and any composition of an input method. What's in a
+ * textarea is the user's, so it's left as it is.
+ */
+function replaceKeeping(el: Element, nodes: readonly ChildNode[]): void {
+  const old = new Map([...el.children].flatMap((child) => (child.hasAttribute("data-keep") ? [[child.getAttribute("data-keep"), child] as const] : [])));
+  const next = nodes.map((node) => {
+    if (!(node instanceof Element)) return node;
+    const kept = old.get(node.getAttribute("data-keep"));
+    if (!kept || kept.tagName !== node.tagName) return node;
+    for (const { name } of [...kept.attributes]) if (!node.hasAttribute(name)) kept.removeAttribute(name);
+    for (const { name, value } of [...node.attributes]) if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
+    if (kept.tagName !== "TEXTAREA") replaceKeeping(kept, [...node.childNodes]);
+    return kept;
+  });
+  for (const child of [...el.childNodes]) if (!next.includes(child)) child.remove();
+  // The kept children come in the same order every time, so everything else goes in around them.
+  let at = el.firstChild;
+  for (const node of next) {
+    if (node === at) at = at.nextSibling;
+    else el.insertBefore(node, at);
+  }
+}
+
+/**
+ * Set an element's content without losing the user's place: the element's scroll position, keyboard
+ * focus (with the caret), for controls marked `data-focus` with a key that stays the same between renders,
+ * and whole the elements marked `data-keep`.
  */
 export function setHtml(el: Element, html: string): void {
   const active = document.activeElement;
   const key = active && el.contains(active) ? active.getAttribute("data-focus") : null;
-  const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
-  const caret = field ? [field.selectionStart, field.selectionEnd] : null;
-  const fieldScroll = field?.scrollTop ?? 0;
+  const caret = active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
   const { scrollTop } = el;
-  el.innerHTML = html;
+  if (el.querySelector(":scope > [data-keep]")) {
+    const page = document.createElement("template");
+    page.innerHTML = html;
+    replaceKeeping(el, [...page.content.childNodes]);
+  } else {
+    el.innerHTML = html;
+  }
   el.scrollTop = scrollTop;
-  if (key === null) return;
+  // A kept element never lost its focus, and moving its caret would break off a composition.
+  if (key === null || document.activeElement === active && active?.isConnected) return;
   const next = el.querySelector(`[data-focus="${CSS.escape(key)}"]`);
   if (next instanceof HTMLElement || next instanceof SVGElement) next.focus({ preventScroll: true });
-  if ((next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) && caret) {
-    next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
-    next.scrollTop = fieldScroll;
-  }
+  if (next instanceof HTMLInputElement && caret) next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
 }

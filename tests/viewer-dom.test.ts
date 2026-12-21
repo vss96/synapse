@@ -819,35 +819,117 @@ describe("viewer page", () => {
       task.notes = "Which key, and for which region?";
       await update(doc);
       expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toContain("region");
-      expect(box()).not.toBe(before);
+      expect(box() === before).toBe(true);
       expect(box()?.value).toBe("Line one\nLine two");
       expect(page.document.activeElement === box()).toBe(true);
       expect([box()?.selectionStart, box()?.selectionEnd]).toEqual([2, 4]);
     });
 
-    it("doesn't replace the box while an input method is composing in it", async () => {
+    /** Presses a key wherever the focus is. */
+    const pressFocused = (page: ReturnType<typeof openViewer>, key: string) =>
+      page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key, bubbles: true }));
+    const overviewOpen = (page: ReturnType<typeof openViewer>) => page.document.body.classList.contains("overview-open");
+    const note = (page: ReturnType<typeof openViewer>) => page.document.querySelector(".reply-note")?.textContent ?? "";
+
+    it("keeps the box and button on the page through redraws, while an input method composes too", async () => {
       const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, update } = await openTask([doc]);
+      const { page, box, type, button, update } = await openTask([doc]);
       type("に");
-      const before = box();
+      const [before, copy] = [box(), button()];
       before?.dispatchEvent(new page.window.Event("compositionstart", { bubbles: true }));
       task.notes = "Changed";
       await update(doc);
-      expect(box()).toBe(before);
-      before?.dispatchEvent(new page.window.Event("compositionend", { bubbles: true }));
-      await page.settle();
       expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toBe("Changed");
-      expect(box()?.value).toBe("に");
+      expect(box() === before).toBe(true);
+      expect(button() === copy).toBe(true);
+      expect(button()?.hasAttribute("disabled")).toBe(false);
+      expect(page.document.querySelectorAll(".reply-box").length).toBe(1);
     });
 
-    it("keeps the button in place when a click on it ends the composition", async () => {
-      const { page, box, type, button } = await openTask([blockedPlan("mm_one").doc]);
-      type("に");
-      box()?.dispatchEvent(new page.window.Event("compositionstart", { bubbles: true }));
-      const before = button();
-      box()?.dispatchEvent(new page.window.Event("compositionend", { bubbles: true }));
+    it("stays when the agent moves the task on while you're typing", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { page, box, type, update, button, copied } = await openTask([doc]);
+      type("yes, but d");
+      const before = box();
+      task.status = "in_progress";
+      await update(doc);
+      expect(box() === before).toBe(true);
+      expect(page.document.activeElement === before).toBe(true);
+      expect(note(page)).toContain("no longer blocked");
+      pressFocused(page, "o");
+      expect(overviewOpen(page)).toBe(false);
+      // Even emptied, it isn't taken from under your fingers.
+      type("");
+      await update(doc);
+      expect(box() === before).toBe(true);
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+      type("Too late?");
+      page.click("[data-copy-reply]");
       await page.settle();
-      expect(button() === before).toBe(true);
+      expect(copied[0]).toContain("it is in_progress");
+    });
+
+    it("holds an answer for a finished task until you discard it", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { page, box, type, update } = await openTask([doc]);
+      type("Use staging");
+      box()?.blur();
+      task.status = "completed";
+      await update(doc);
+      page.click('.node-group[data-node-id="mm_one_second"]');
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      expect(box()?.value).toBe("Use staging");
+      page.click("[data-discard-reply]");
+      expect(box()).toBeNull();
+    });
+
+    it("drops an empty box once you've left it", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { box, update } = await openTask([doc]);
+      task.status = "in_progress";
+      await update(doc);
+      expect(box()).toBeNull();
+    });
+
+    it("keeps taking your keys when the task is removed as you type", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { page, box, type, update, button } = await openTask([doc]);
+      type("yes, but d");
+      const before = box();
+      Reflect.deleteProperty(doc.nodes, task.id);
+      for (const node of Object.values(doc.nodes)) node.children = node.children.filter((id) => id !== task.id);
+      await update(doc);
+      await update(doc);
+      expect(box() === before).toBe(true);
+      expect(page.document.activeElement === before).toBe(true);
+      expect(box()?.value).toBe("yes, but d");
+      expect(note(page)).toContain("removed");
+      expect(button()).toBeNull();
+      pressFocused(page, "o");
+      expect(overviewOpen(page)).toBe(false);
+      page.click('.node-group[data-node-id="mm_one_second"]');
+      // Picking another card with the box still focused: it goes once you're out of it.
+      box()?.blur();
+      page.click('.node-group[data-node-id="mm_one_phase"]');
+      expect(box()).toBeNull();
+    });
+
+    it("keeps taking your keys when the session is deleted as you type", async () => {
+      const { doc } = blockedPlan("mm_one");
+      const { page, box, type } = await openTask([doc, plan("mm_two")]);
+      type("yes, but d");
+      const before = box();
+      page.server.docs = page.server.docs.filter((d) => d.id !== doc.id);
+      page.server.items = page.server.items.filter((s) => s.id !== doc.id);
+      page.emit({ type: "mindmap_deleted", id: doc.id });
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+      expect(box() === before).toBe(true);
+      expect(page.document.activeElement === before).toBe(true);
+      pressFocused(page, "o");
+      expect(overviewOpen(page)).toBe(false);
+      page.click("[data-discard-reply]");
+      expect(box()).toBeNull();
     });
 
     it("keeps each task's and session's answer to itself", async () => {
