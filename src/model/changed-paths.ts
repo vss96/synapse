@@ -31,8 +31,7 @@ const NESTED_WORKTREE = /^\.(?:claude\/)?worktrees\/[^/]+(\/|$)/;
 
 /**
  * A logged file path relative to the session's workspace. Undefined for a directory, a path outside the
- * workspace, or without a workspace to place it in. A file in a worktree nested in the workspace is named
- * as it is within that worktree, which is how a session working there names it.
+ * workspace, or without a workspace to place it in.
  */
 export function workspaceRelative(filePath: string, workspacePath: string | undefined): string | undefined {
   // `git status` lists a new directory as "dir/": two sessions adding one haven't changed the same file.
@@ -45,7 +44,7 @@ export function workspaceRelative(filePath: string, workspacePath: string | unde
     if (!file.startsWith(base)) return undefined;
     file = file.slice(base.length);
   }
-  return file.replace(NESTED_WORKTREE, "") || undefined;
+  return file || undefined;
 }
 
 export interface Checkout {
@@ -68,6 +67,19 @@ export function checkoutOf(workspacePath: string, repoPath: string | undefined):
   const worktree = NESTED_WORKTREE.exec(below)?.[0] ?? "";
   const inside = below.slice(worktree.length);
   return { root: worktree ? `${repo}/${worktree.replace(/\/$/, "")}` : repo, prefix: inside ? `${inside}/` : "" };
+}
+
+/**
+ * Where a workspace-relative file is: its working tree, and its path in there. A session in the main
+ * checkout may edit files in a worktree nested in it: those are in that worktree, where a session working
+ * there names them without the worktree's folder. Undefined for a worktree's own folder.
+ */
+export function placeOf(file: string, { root, prefix }: Checkout): { root: string; path: string } | undefined {
+  const inRoot = `${prefix}${file}`;
+  const worktree = NESTED_WORKTREE.exec(inRoot)?.[0];
+  if (worktree === undefined) return { root, path: inRoot };
+  const path = inRoot.slice(worktree.length);
+  return path ? { root: `${root}/${worktree.replace(/\/$/, "")}`, path } : undefined;
 }
 
 /** Every session's paths go to every page, so each list is bounded. About 200 files of ordinary length. */

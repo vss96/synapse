@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { MAX_CHANGED_PATHS_TEXT, changedPaths, checkoutOf, workspaceRelative } from "../src/model/changed-paths.js";
+import { MAX_CHANGED_PATHS_TEXT, changedPaths, checkoutOf, placeOf, workspaceRelative } from "../src/model/changed-paths.js";
 import { Timestamp, type FileTouch } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
@@ -17,9 +17,6 @@ describe("workspaceRelative", () => {
   it("names a worktree's absolute paths as the main checkout does", () => {
     expect(workspaceRelative("/code/app/.claude/worktrees/fix/src/a.ts", "/code/app/.claude/worktrees/fix")).toBe("src/a.ts");
     expect(workspaceRelative("/code/app-fix/src/a.ts", "/code/app-fix")).toBe("src/a.ts");
-    // Logged by a session whose workspace is the repository but which works in a worktree inside it.
-    expect(workspaceRelative("/code/app/.claude/worktrees/fix/src/a.ts", ws)).toBe("src/a.ts");
-    expect(workspaceRelative(".worktrees/fix/src/a.ts", ws)).toBe("src/a.ts");
   });
 
   it("leaves out paths outside the workspace, directories and paths it can't place", () => {
@@ -39,6 +36,17 @@ describe("checkoutOf", () => {
     expect(checkoutOf("/code/app/.worktrees/fix/packages/web", "/code/app")).toEqual({ root: "/code/app/.worktrees/fix", prefix: "packages/web/" });
     expect(checkoutOf("/code/app-fix", "/code/app")).toEqual({ root: "/code/app-fix", prefix: "" });
     expect(checkoutOf("/code/app", undefined)).toEqual({ root: "/code/app", prefix: "" });
+  });
+});
+
+describe("placeOf", () => {
+  it("puts a file in the worktree it's in, even for a session in the main checkout", () => {
+    const main = checkoutOf("/code/app", "/code/app");
+    const nested = { root: "/code/app/.claude/worktrees/fix", path: "src/a.ts" };
+    expect(placeOf(".claude/worktrees/fix/src/a.ts", main)).toEqual(nested);
+    expect(placeOf("src/a.ts", checkoutOf("/code/app/.claude/worktrees/fix", "/code/app"))).toEqual(nested);
+    expect(placeOf("a.ts", checkoutOf("/code/app/src", "/code/app"))).toEqual({ root: "/code/app", path: "src/a.ts" });
+    expect(placeOf(".worktrees/fix", main)).toBeUndefined();
   });
 });
 

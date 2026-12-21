@@ -40,6 +40,14 @@ describe("findOverlaps", () => {
     expect(found(session("a", logged), session("b", { workspacePath: "/code/app/src", detectedPaths: ["x.ts"] }))).toEqual({});
   });
 
+  it("goes by the worktree a file is in when a session in the main checkout edits it there", () => {
+    const logged = session("a", { ...main, changedPaths: [".worktrees/fix/x.ts"] });
+    const detected = { detectedPaths: ["x.ts"] };
+    // The watcher in that worktree saw the very edit the other session logged.
+    expect(found(logged, session("fix", detected))).toEqual({});
+    expect(found(logged, session("b", { ...main, ...detected }))).toEqual({ a: { b: ["x.ts"] }, b: { a: ["x.ts"] } });
+  });
+
   it("compares subfolder workspaces by where the files are in the repository", () => {
     const web = session("a", { workspacePath: "/code/app/packages/web", changedPaths: ["package.json"] });
     const api = session("b", { workspacePath: "/code/app/packages/api", changedPaths: ["package.json"] });

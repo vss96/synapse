@@ -4,7 +4,7 @@
  * Pure (the current time is a parameter), so it is unit-tested without a DOM.
  */
 
-import { checkoutOf } from "../src/model/changed-paths.js";
+import { checkoutOf, placeOf } from "../src/model/changed-paths.js";
 import type { MindmapListItem } from "../src/model/schema.js";
 import { repoKey } from "./agent-lanes.js";
 import { IDLE_AFTER_MS, isFinished } from "./session-filter.js";
@@ -41,9 +41,11 @@ export function findOverlaps(items: readonly MindmapListItem[], nowMs: number): 
   for (const session of items) {
     const repo = repoKey(session);
     if (!repo || !session.workspacePath || !takesPart(session, nowMs)) continue;
-    const { root, prefix } = checkoutOf(session.workspacePath, session.repoPath);
+    const checkout = checkoutOf(session.workspacePath, session.repoPath);
     const add = (file: string, logged: boolean) => {
-      const path = `${prefix}${file}`;
+      const place = placeOf(file, checkout);
+      if (!place) return;
+      const { root, path } = place;
       const key = `${repo}\0${path}`;
       const others = changes.get(key);
       const change = { session, root, logged };
