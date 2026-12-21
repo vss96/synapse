@@ -85,7 +85,9 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
 
-The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
+The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
+
+Click **↔ Centered** in the controls to put the root in the middle instead, with branches on both sides of it. In the split view the plan grows to the right and the code mental model to the left. Otherwise the branches are shared between the two sides by height, the first ones on the right, each side still reading top to bottom. Arrow keys follow the drawing: on the left side, <kbd>←</kbd> goes to a card's children and <kbd>→</kbd> to its parent, and from the root <kbd>←</kbd> goes to the left side. The viewer remembers the layout you picked. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
 
 A card with children has a small pill on its right edge. Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while anything is folded. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
 
@@ -94,6 +96,7 @@ Flow links run between the cards, and their labels sit in the gaps between colum
 Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming centers on the cursor and follows how far you scroll, so a trackpad zooms as smoothly as a mouse wheel. Scrolling sideways doesn't zoom. Pinching a trackpad zooms the canvas the same way in Chrome, Edge, and Firefox. In Safari, a pinch zooms the whole page instead. The controls at the bottom right are:
 
 - **− / +**: zoom around the middle of the canvas.
+- **↔ Centered**: lay the map out around the root (see above).
 - **Fit**: show the whole map.
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
@@ -165,7 +168,7 @@ Click a node to inspect it. The Inspector shows:
 - **Agent Thinking / Notes**: the node's `notes`.
 - **Child Nodes**: the nodes directly below it, with their statuses, plus the progress and changes of the whole branch. Click one to jump to it.
 - **Concept & Data Flow Links**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
-- **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab).
+- **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
 
 Selecting another node clears a file highlight.
 
@@ -179,6 +182,12 @@ The **Changes** tab lists every file in the session:
 The files an agent logged come first. Files found only by the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) or a git sync are collapsed behind **Auto-detected files (N)**, and the tab label counts them separately, for example **Changes (6 +240)**. Lists show 50 files at a time with a button for more, and a list of 10 or more has a box to filter it by path.
 
 Filter chips at the top (**All**, **+ Added**, **~ Modified**, **✱ Fixed**, **⟲ Refactored**, **↦ Renamed**, **− Removed**, **✓ Tested**) narrow the list to one kind of change. The selected kind is also **highlighted on the canvas**, so you can see at a glance which tasks and components contain, for example, fixes. Click a file to highlight every node that touched it. Click it again to clear the highlight.
+
+## Opening files in your editor
+
+Every file in the Inspector and the Changes tab has a **↗** link that opens it in your code editor, at the first line the agent logged. Pick the editor with **Open files in** above the list: **VS Code**, **Cursor**, **Windsurf** or **Zed**. The viewer remembers your choice.
+
+A relative path opens under the session's workspace. If the agent logged a relative path and the session has no workspace, there's no link, because the viewer can't tell where the file is. Deleted files have no link either. The editor must be installed on the machine you're viewing from.
 
 ## Activity tab
 

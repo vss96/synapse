@@ -6,6 +6,7 @@ import type { CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } fr
 import { revealHighlighted, showNode } from "./canvas.js";
 import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
+import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
 import { matchingFile } from "./search.js";
@@ -44,6 +45,30 @@ interface FileItemOptions {
   findHit?: boolean;
 }
 
+const EDITOR_KEY = "synapse.editor";
+
+try {
+  const saved = localStorage.getItem(EDITOR_KEY);
+  if (isEditor(saved)) state.editor = saved;
+} catch {
+  // Storage blocked: links open in the default editor.
+}
+
+/** Opens the file in the chosen editor at the line the agent logged. Nothing for a deleted file, or a relative path with no workspace. */
+function openFileHtml(f: FileTouch) {
+  const url = f.action === "delete" ? undefined : editorUrl(state.editor, f.path, state.currentDoc?.workspacePath, f.lines);
+  if (!url) return "";
+  const line = firstLine(f.lines);
+  const title = `Open in ${EDITOR_NAMES[state.editor]}${line ? ` at line ${line}` : ""}`;
+  return `<a class="open-file" href="${escXml(url)}" title="${escXml(title)}" aria-label="${escXml(`${title}: ${f.path}`)}">↗</a>`;
+}
+
+/** Which editor the ↗ links open in, beside a list of files. */
+function editorPickerHtml() {
+  const options = EDITORS.map((e) => `<option value="${e}" ${e === state.editor ? "selected" : ""}>${escXml(EDITOR_NAMES[e])}</option>`).join("");
+  return `<label class="editor-picker">Open files in <select data-editor data-focus="editor">${options}</select></label>`;
+}
+
 function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", compact = false, findHit = false }: FileItemOptions = {}) {
   const highlighted = state.highlightedFilePath === f.path;
   const classes = ["file-item", compact ? "read-only" : "", highlighted || findHit ? "active-highlight" : "", findHit ? "find-hit" : ""];
@@ -58,6 +83,7 @@ function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", comp
       <div class="file-header">
         <span class="action-badge ${toneClass(f.action)}">${escXml(f.action)}</span>
         <button class="file-path" data-focus="file:${escXml(f.path)}" aria-pressed="${highlighted}" title="Highlight the cards that touched this file">${filePathHtml(f)}</button>
+        ${openFileHtml(f)}
       </div>
       ${details}
     </div>`;
@@ -211,6 +237,7 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
     ${linksHtml(doc, node)}
 
     <div class="section-title">Files & Changes on Node (${node.files.length}) ${tallyHtml(nodeChanges(node))}</div>
+    ${node.files.length ? editorPickerHtml() : ""}
     ${fileFilterHtml(node.files.length)}
     <div id="file-list">${filesHtml}</div>
   `;
@@ -256,6 +283,7 @@ function changesHtml(doc: MindmapDocument): string {
 
   return `
     ${allChanges.length ? `<div class="kind-filters">${filterChips}</div>` : ""}
+    ${editorPickerHtml()}
     ${fileFilterHtml(all.length)}
     <div id="file-list">
       <div class="section-title">Changed Files (${filteredRows(changeRows).length}) · newest first</div>
@@ -367,6 +395,8 @@ content.addEventListener("click", (e) => {
     render();
     return;
   }
+  // The editor opens the file; the card shouldn't also highlight it.
+  if (e.target.closest(".open-file, .editor-picker")) return;
   const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
   if (!el) return;
   if (el.dataset.jumpNode !== undefined) {
@@ -405,6 +435,17 @@ function onFileFilter(e: Event) {
   state.fileLimit = FILE_PAGE;
   if (state.currentDoc) updateFileList(state.currentDoc);
 }
+
+content.addEventListener("change", (e) => {
+  if (!(e.target instanceof HTMLSelectElement) || e.target.dataset.editor === undefined || !isEditor(e.target.value)) return;
+  state.editor = e.target.value;
+  try {
+    localStorage.setItem(EDITOR_KEY, state.editor);
+  } catch {
+    // Storage blocked or full: the choice lasts until the page is closed.
+  }
+  renderSidebar(state.currentDoc);
+});
 
 content.addEventListener("input", onFileFilter);
 content.addEventListener("compositionend", onFileFilter);
