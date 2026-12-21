@@ -439,6 +439,17 @@
   /* An active task nothing has touched for a while: probably abandoned. */
   .session-task.idle { color: var(--muted); opacity: 0.75; }
 
+  /* Another session changed some of the same files. */
+  .overlap-line, .overlap-note {
+    --c: var(--c-hypothesis);
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
+    overflow-wrap: anywhere;
+  }
+  .overlap-note a { color: inherit; font-weight: 600; }
+
   .session-badge {
     flex-shrink: 0;
     padding: 0 5px;

@@ -6,6 +6,7 @@ import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
 import { byId, errorMessage, escXml, serverJson, setHtml } from "./dom.js";
 import { ROOT } from "./layout.js";
+import { overlapLines } from "./overlap-view.js";
 import { closeDrawer, remember, remembered } from "./panels.js";
 import { STATUS_FILTERS, inOrder, isFinished, isIdle, sessionsInView, visibleSessions, type SessionView } from "./session-filter.js";
 import { ARCHIVED_GROUP, groupSessions, repoName, worktreeName } from "./session-groups.js";
@@ -123,7 +124,7 @@ function placeHtml(s: MindmapListItem, flat: boolean) {
   return place.length ? `<span class="session-worktree">· ${escXml(place.join(" · "))}</span>` : "";
 }
 
-function sessionItemHtml(s: MindmapListItem, flat: boolean) {
+function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const open = s.id === state.currentId;
   const nowMs = Date.now();
@@ -141,6 +142,7 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean) {
       </div>
       ${s.blockedTask && !s.archivedAt ? `<div class="session-task blocked" title="${escXml(s.blockedNote ? `Blocked: ${s.blockedNote}` : "Blocked")}">✖ ${escXml(s.blockedTask)}</div>` : ""}
       ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>◐ ${escXml(s.activeTask)}</div>` : ""}
+      ${overlapLine}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
@@ -308,9 +310,11 @@ function drawSessionList() {
     return;
   }
 
+  const overlapLine = overlapLines(state.sessions, Date.now());
+
   // Filter results are for picking one session, so groups would only hide the most recent ones.
   if (state.recentSessions || narrowed()) {
-    setHtml(list, visible.map((s) => sessionItemHtml(s, true)).join(""));
+    setHtml(list, visible.map((s) => sessionItemHtml(s, true, overlapLine(s.id))).join(""));
     return;
   }
 
@@ -331,7 +335,7 @@ function drawSessionList() {
             </button>
             ${finished ? `<button class="session-group-action" data-archive-finished="${escXml(g.key)}" data-focus="finished:${escXml(g.key)}" title="Archive the finished sessions in this group">Archive ${finished} done</button>` : ""}
           </div>
-          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, false)).join("")}
+          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, false, overlapLine(s.id))).join("")}
         </div>`;
       })
       .join(""),

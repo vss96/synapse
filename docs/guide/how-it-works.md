@@ -31,7 +31,7 @@
 | `GET /` | The viewer page (`viewer/index.html`) |
 | `GET /app.js` | The bundled viewer script |
 | `GET /logo.png`, `GET /favicon.png` | Images |
-| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
+| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths` and `detectedPaths` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
 | `GET /api/mindmaps/:id` | One full mindmap document, or `500` if it can't be read |
 | `DELETE /api/mindmaps/:id` | Deletes a mindmap and returns `{ id, deleted: true }`, or `404` if the ID is invalid or there's no such mindmap |
 | `POST /api/sync-git` | Body `{ "mindmapId": "…", "workspacePath"?: "…" }`. Runs [git sync](#git-sync) and returns `{ synced, mindmap }` |
@@ -39,6 +39,10 @@
 | `GET /events` | SSE stream of events with a `type` and a `timestamp`: `connected`, `mindmap_updated` with `id` and `item` (the session's entry in the list), `mindmap_unreadable` with `id` and `error`, and `mindmap_deleted` with `id` |
 
 All routes return `403` unless the `Host` header is `localhost`, `127.0.0.1`, or `[::1]` on the viewer's port. This protects against DNS rebinding. The `POST` and `DELETE` routes reject a cross-origin `Origin` with `403`. Both `POST` routes also require `Content-Type: application/json` and validate `mindmapId`. `POST /api/sync-git` also needs a `workspacePath`, either from the mindmap or from the request body.
+
+### Comparing sessions' files
+
+The viewer warns when [two sessions changed the same file](./viewer#when-two-sessions-change-the-same-file). Each session's list entry carries the files it changed, relative to its `workspacePath`: `changedPaths` for those an agent logged and `detectedPaths` for those only the watcher or a git sync found. Both are left out of archived and finished sessions, and together hold up to 8,000 characters. The browser does the comparing, over the whole list, each time an entry changes. So one session's update also corrects the warnings on every other session, without the server sending them again.
 
 ## Git sync and the workspace watcher
 

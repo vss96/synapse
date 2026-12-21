@@ -41,6 +41,7 @@ src/
     node.ts        Creating and attaching nodes
     file-touch.ts  Recording file touches on nodes, and which node they attach to
     file-stats.ts  Merging and aggregating file touches, and auto-detection; no deps, used by the browser
+    changed-paths.ts  The files a session changed, as paths to compare sessions by; used by the browser
   version.ts       Package version
 viewer/
   index.html       Viewer markup and CSS
@@ -69,6 +70,8 @@ viewer/
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)
   agent-lanes.ts   The overview's lanes, and which live changes to announce (pure, unit-tested)
+  overlaps.ts      Which sessions changed the same files (pure, unit-tested)
+  overlap-view.ts  The warnings that two sessions changed a file
   seen.ts          What changed since you last looked at a session (pure, unit-tested)
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)

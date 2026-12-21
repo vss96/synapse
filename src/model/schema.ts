@@ -237,6 +237,10 @@ export interface MindmapListItem {
   loggedFileCount: number;
   /** Node labels and notes, cut to a bounded length, for finding a session by what's in it. */
   searchText: string;
+  /** Files an agent logged as changed, relative to the workspace, bounded (see `changedPaths`). Not for finished or archived sessions. */
+  changedPaths?: string[];
+  /** Files changed according only to the workspace watcher or a git sync; listed like `changedPaths`. */
+  detectedPaths?: string[];
 }
 
 /** A mindmap file that exists but can't be loaded. `id` comes from the file name; the contents can't be trusted. */

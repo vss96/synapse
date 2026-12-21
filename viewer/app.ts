@@ -12,6 +12,7 @@ import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
 import { notify } from "./notify.js";
+import { overlapNotesStale } from "./overlap-view.js";
 import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import "./shortcuts.js";
@@ -172,6 +173,11 @@ byId("legend-kinds").innerHTML = KIND_ORDER.map(
 ).join("");
 
 onSessionsChange(updateTabTitle);
+
+// Another session's update changes the notes on the open session's files.
+onSessionsChange(() => {
+  if (state.activeTab === "files" && overlapNotesStale()) renderSidebar(state.currentDoc);
+});
 
 byId("refresh-btn").onclick = reloadSessions;
 

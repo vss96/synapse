@@ -1396,6 +1396,54 @@ describe("viewer page", () => {
     });
   });
 
+  describe("files two sessions changed", () => {
+    const worktree = (name: string) => ({ repoPath: "/code/app", workspacePath: `/code/app/.worktrees/${name}`, totalTasks: 2 });
+
+    function twoSessions() {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      one.workspacePath = "/code/app/.worktrees/one";
+      const task = one.nodes[NodeId.parse("mm_one_first")];
+      task?.files.push({ path: "/code/app/.worktrees/one/src/a.ts", action: "modify", changes: [], timestamp: now() });
+      const mine = listItem(one, { ...worktree("one"), changedPaths: ["src/a.ts"] });
+      const theirs = (changedPaths: string[]) => listItem(two, { ...worktree("two"), title: "Speed up <search>", changedPaths });
+      return { one, two, mine, theirs };
+    }
+
+    it("warns on the row and the changed file, and a live update adds and removes the warning", async () => {
+      const { one, two, mine, theirs } = twoSessions();
+      const page = openViewer({ docs: [one, two], items: [mine, theirs([])], hash: "#mm_one" });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      const note = () => page.document.querySelector("#sidebar-content .overlap-note");
+      expect(page.document.querySelector(".overlap-line")).toBeNull();
+      expect(note()).toBeNull();
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: theirs(["src/a.ts"]) });
+      expect(page.row("mm_one")?.querySelector(".overlap-line")?.textContent).toBe("⚠ 1 file also changed in “Speed up <search>”");
+      expect(page.row("mm_one")?.querySelector(".overlap-line")?.getAttribute("title")).toContain("src/a.ts");
+      expect(page.row("mm_two")?.querySelector(".overlap-line")?.textContent).toContain("Session mm_one");
+      expect(note()?.textContent).toBe("⚠ Also changed in Speed up <search>");
+      expect(note()?.querySelector("a")?.getAttribute("href")).toBe("#mm_two");
+      // It isn't counted as blocked.
+      expect(page.row("mm_one")?.querySelector(".session-badge")).toBeNull();
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: theirs(["src/b.ts"]) });
+      expect(page.document.querySelector(".overlap-line")).toBeNull();
+      expect(note()).toBeNull();
+    });
+
+    it("warns on the overview cards, and stops when the other session is deleted", async () => {
+      const { one, two, mine, theirs } = twoSessions();
+      const page = openViewer({ docs: [one, two], items: [mine, theirs(["src/a.ts"])], hash: "#overview" });
+      await page.settle();
+      const line = () => page.document.querySelector('.agent-card[data-session-id="mm_one"] .overlap-line');
+      expect(line()?.textContent).toBe("⚠ 1 file also changed in “Speed up <search>”");
+
+      page.emit({ type: "mindmap_deleted", id: "mm_two" });
+      expect(line()).toBeNull();
+    });
+  });
+
   describe("now / next", () => {
     it("says on the session's Inspector what's happening and what's next, and goes there", async () => {
       const page = openViewer({ docs: [plan("mm_one")] });

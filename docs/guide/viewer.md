@@ -44,6 +44,20 @@ You don't have to watch the overview to notice a stuck agent:
 - A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
 - For notifications on your desktop, click the bell (🔕) in the header and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. Click the bell (🔔) again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the bell.
 
+### When two sessions change the same file
+
+Agents working on one repository at once, usually each in its own worktree, can be heading for a merge conflict. The viewer warns you when two sessions have changed the same file:
+
+- The session's card and its row in the session list say, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
+- In the [Changes tab](#changes-tab), each such file says **⚠ Also changed in** with a link to each other session.
+
+It means only that both sessions changed the file, not that their changes conflict. It doesn't move a session into **Needs you**, and there's no notification.
+
+- **Which sessions**: those of one repository (all its worktrees) that aren't archived, haven't completed every task, and changed in the last day. A session without a `workspacePath` never takes part.
+- **Which changes**: creating, modifying, deleting and renaming; a rename counts under both names. Reading a file doesn't count. A file is matched by its place in the repository, so it's the same file in every worktree. Paths outside the session's workspace are left out.
+- **Auto-detected files** count between worktrees. Between sessions in one working tree they don't, and both agents must have logged the file: the [workspace watcher and git sync](./how-it-works#git-sync-and-the-workspace-watcher) can't tell which of those sessions made an edit.
+- **Very large sessions** are compared by about 200 files: those the agent logged first, then the most recently changed. So the warning can miss a file, and its count can be low.
+
 ## Sessions
 
 Each mindmap is a session. Sessions are grouped by repository, so a repository and all of its git worktrees share one group, named after the main checkout. The group with the most recently updated session comes first, and sessions without a workspace go under **No repository**. Each row shows the title, active task, progress (completed/total tasks), number of files touched, and when it was last updated, plus the name of the worktree if the session ran in one. Hover over a group name to see the full path.
@@ -194,7 +208,7 @@ Selecting another node clears a file highlight.
 
 The **Changes** tab lists every file in the session:
 
-- **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via").
+- **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via"). A file that [another session changed too](#when-two-sessions-change-the-same-file) links to that session.
 - **Read for Context**: files the agent only read.
 
 The files an agent logged come first. Files found only by the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) or a git sync are collapsed behind **Auto-detected files (N)**, and the tab label counts them separately, for example **Changes (6 +240)**. Lists show 50 files at a time with a button for more, and a list of 10 or more has a box to filter it by path.

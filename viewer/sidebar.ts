@@ -10,6 +10,7 @@ import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
 import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
+import { overlapNotes } from "./overlap-view.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
@@ -279,13 +280,14 @@ function changesHtml(doc: MindmapDocument): string {
         .filter((x) => x.changes.length > 0)
     : changed.map((f) => ({ f, changes: f.changes }));
 
+  const overlapNote = overlapNotes(doc);
   const changeRows = visible.map(({ f, changes }): FileRow => ({
     path: f.touch.path,
     autoDetected: f.autoDetected,
     html: () =>
       fileItemHtml(f.touch, {
         changes,
-        meta: `<div class="file-meta">via ${f.nodes.map((n) => `<b>${escXml(n.label)}</b>`).join(", ")}</div>`,
+        meta: `${overlapNote(f.touch)}<div class="file-meta">via ${f.nodes.map((n) => `<b>${escXml(n.label)}</b>`).join(", ")}</div>`,
       }),
   }));
   const readRows = readOnly.map((f: AggregatedFile): FileRow => ({ path: f.touch.path, autoDetected: false, html: () => fileItemHtml(f.touch, { compact: true }) }));
@@ -406,8 +408,8 @@ content.addEventListener("click", (e) => {
     render();
     return;
   }
-  // The editor opens the file; the card shouldn't also highlight it.
-  if (e.target.closest(".open-file, .editor-picker")) return;
+  // These have their own job (opening the file or another session), so the row isn't also highlighted.
+  if (e.target.closest(".open-file, .editor-picker, .overlap-note a")) return;
   const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
   if (!el) return;
   if (el.dataset.jumpNode !== undefined) {

@@ -4,7 +4,9 @@ import { readdir, readFile, writeFile, mkdir, unlink, rename, open, stat } from 
 import os from "node:os";
 import path from "node:path";
 import { errorCode } from "./errors.js";
+import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
+import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
 import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
 
@@ -300,6 +302,8 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     loggedFileCount: files.filter((f) => !f.autoDetected).length,
     // Labels first: they're short and they're what people remember, so long notes can't crowd them out.
     searchText: [...nodes.map((n) => n.label), ...nodes.flatMap((n) => n.notes ?? [])].join("\n").slice(0, MAX_SEARCH_TEXT),
+    // Only compared while the session is under way. Its age is left to the viewer: this summary is cached.
+    ...(doc.archivedAt || isFinished(doc) ? {} : changedPaths(nodes, doc.workspacePath)),
   };
 }
 
