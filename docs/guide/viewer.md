@@ -29,7 +29,7 @@ Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every sessio
 | **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
 | **Done** | With every task completed |
 
-Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. With several blocked tasks, the card shows the latest and counts the rest, for example **+1 more**. A session in the **Working** lane that hasn't changed for 30 minutes says how long, for example **⏸ Quiet for 45m**: its agent may be on a long step, or may have stopped. File edits that the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picks up count as changes too. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
 
 Above the lanes, **Repository** shows one repository's sessions, and **Blocked or unseen** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Blocked or unseen (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
 
@@ -163,12 +163,15 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | Key | Where | What it does |
 |---|---|---|
 | <kbd>?</kbd> | Anywhere | Show or hide the list of shortcuts |
+| <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>Ctrl</kbd> <kbd>K</kbd> | Anywhere | Open the [command menu](#command-menu) |
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |
+| <kbd>⇧</kbd> <kbd>1</kbd> | Anywhere | Fit the whole map |
+| <kbd>⇧</kbd> <kbd>2</kbd> | Anywhere | Zoom to the selected card and its branch, unfolding or switching to the split view if it's hidden |
 | <kbd>Esc</kbd> | Anywhere | Close the session drawer, or clear a file or change-kind highlight |
 | <kbd>←</kbd> / <kbd>→</kbd> | On a card | Go to its parent, or to its first child |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | On a card | Go to the previous or next sibling |
@@ -176,6 +179,10 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>-</kbd> / <kbd>+</kbd> | On a card | Fold or unfold its branch |
 
 <kbd>Tab</kbd> reaches the map at the selected card. Moving between cards selects them and brings them into view.
+
+## Command menu
+
+Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and Linux; on macOS that also works, except in a text box, where it deletes to the end of the line) and type part of a session's title, repository or status, or of an action such as "fit" or "legend". Pick with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>Enter</kbd>. Before you type, it lists your most recently updated sessions and then every action. It lists only what you can do right now: map actions are left out on the overview, and archived sessions aren't listed.
 
 ## Inspector
 
