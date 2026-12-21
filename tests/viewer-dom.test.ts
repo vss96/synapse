@@ -549,6 +549,30 @@ describe("viewer page", () => {
     expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
   });
 
+  it("shows what a blocked task is waiting on, on its card", async () => {
+    const doc = plan("mm_one");
+    const waiting = "Waiting on the staging API key from the platform team before the smoke tests can run against real billing";
+    const first = doc.nodes[NodeId.parse("mm_one_first")];
+    const second = doc.nodes[NodeId.parse("mm_one_second")];
+    if (first?.type !== "task" || second?.type !== "task") throw new Error("plan() has two tasks");
+    first.status = "blocked";
+    first.notes = waiting;
+    second.notes = waiting;
+    const page = openViewer({ docs: [doc] });
+    await page.settle();
+    const card = (id: string) => page.document.querySelector(`.node-group[data-node-id="${id}"]`);
+    const blockedLines = [...(card("mm_one_first")?.querySelectorAll(".node-blocked-note") ?? [])].map((el) => el.textContent ?? "");
+    expect(blockedLines.length).toBe(2);
+    expect(blockedLines[0]).toStartWith("⚠ Waiting on the staging");
+    expect(blockedLines[1]).toEndWith("…");
+    // A note on a task that isn't blocked stays one muted line.
+    expect(card("mm_one_second")?.querySelectorAll(".node-blocked-note").length).toBe(0);
+    expect(card("mm_one_second")?.querySelector(".node-meta-text")?.textContent).toStartWith("💬 ");
+    // The card grows to fit the second line.
+    const height = (id: string) => Number(card(id)?.querySelector(".node-rect")?.getAttribute("height"));
+    expect(height("mm_one_first")).toBe(height("mm_one_second") + 13);
+  });
+
   describe("keyboard shortcuts", () => {
     const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
     const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");

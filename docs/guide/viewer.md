@@ -83,7 +83,7 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
-Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. Hover over a card to read them in full.
+Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. A blocked task shows up to two lines of its notes in red, marked ⚠, because they usually say what the agent is waiting on. Hover over a card to read them in full.
 
 The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
 
