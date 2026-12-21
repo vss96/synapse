@@ -526,6 +526,30 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#sidebar-content")?.textContent).toContain("Only auto-detected file changes so far");
     });
 
+    it("shows a logged file's action as a badge, with its card below, and a status change's icon", async () => {
+      const doc = plan("mm_one");
+      const nodeId = NodeId.parse("mm_one_first");
+      doc.activityLog = [
+        { timestamp: now(), message: 'Task "First" marked blocked', nodeId, status: "blocked" },
+        { timestamp: now(), message: `[CREATE] src/a.ts (1 add) (on "${doc.nodes[nodeId]?.label}")`, nodeId, file: "src/a.ts" },
+      ];
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="activity"]');
+      expect(page.document.querySelector(".activity-item .status-icon")?.getAttribute("aria-label")).toBe("Blocked");
+      expect(page.document.querySelector(".activity-item .action-badge")?.textContent).toBe("create");
+      expect(page.document.querySelector(".activity-on")?.textContent).toBe(`on ${doc.nodes[nodeId]?.label}`);
+      expect(entries(page).join()).not.toContain("[CREATE]");
+    });
+
+    it("marks each child task with its status's icon in the Inspector", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const icons = [...page.document.querySelectorAll(".child-item .status-icon")];
+      expect(icons.length).toBe(1);
+      expect(icons.every((el) => el.getAttribute("role") === "img" && el.getAttribute("aria-label"))).toBe(true);
+    });
+
     it("has no toggle without file events", async () => {
       const page = openViewer({ docs: [plan("mm_one")] });
       await page.settle();
