@@ -4,7 +4,7 @@
  */
 
 import { isAutoDetected } from "./file-stats.js";
-import type { MindmapNode } from "./schema.js";
+import type { Checkout, MindmapNode } from "./schema.js";
 
 const isAbsolute = (p: string): boolean => p.startsWith("/") || /^[A-Za-z]:(\/|$)/.test(p);
 
@@ -47,19 +47,21 @@ export function workspaceRelative(filePath: string, workspacePath: string | unde
   return file || undefined;
 }
 
-export interface Checkout {
-  /** The working tree the session's files are in: sessions with the same one edit the same files on disk. */
-  root: string;
-  /** What to put before a workspace-relative path to make it relative to `root`: "" or ending in "/". */
-  prefix: string;
+/**
+ * `workspaceRelative`, also taking an absolute path under the workspace's real path, which differs from
+ * `workspacePath` when a symlink leads there.
+ */
+export function sessionRelative(filePath: string, workspacePath: string | undefined, checkout: Checkout | undefined): string | undefined {
+  return workspaceRelative(filePath, workspacePath) ?? (workspacePath && checkout ? workspaceRelative(filePath, `${checkout.root}/${checkout.prefix}`) : undefined);
 }
 
 /**
- * The working tree a session's workspace is in. A workspace in a subfolder of its repository names files
- * from there, so without the prefix two packages' `package.json` would look like one file. A worktree
- * outside the repository says nothing about where its root is, so its workspace is taken to be the root.
+ * The working tree a session's workspace is in: what git said, or for a session without that, a guess from
+ * its paths. The guess takes a subfolder of the repository to be in the main checkout or in a worktree in
+ * one of the usual folders, and any other workspace to be the top of a tree.
  */
-export function checkoutOf(workspacePath: string, repoPath: string | undefined): Checkout {
+export function checkoutOf(workspacePath: string, repoPath: string | undefined, known?: Checkout): Checkout {
+  if (known) return { ...known, root: normalize(known.root) ?? known.root };
   const workspace = normalize(workspacePath) ?? workspacePath;
   const repo = repoPath === undefined ? undefined : normalize(repoPath);
   if (repo === undefined || !workspace.startsWith(`${repo}/`)) return { root: workspace, prefix: "" };
@@ -69,18 +71,34 @@ export function checkoutOf(workspacePath: string, repoPath: string | undefined):
   return { root: worktree ? `${repo}/${worktree.replace(/\/$/, "")}` : repo, prefix: inside ? `${inside}/` : "" };
 }
 
-/**
- * Where a workspace-relative file is: its working tree, and its path in there. A session in the main
- * checkout may edit files in a worktree nested in it: those are in that worktree, where a session working
- * there names them without the worktree's folder. Undefined for a worktree's own folder.
- */
-export function placeOf(file: string, { root, prefix }: Checkout): { root: string; path: string } | undefined {
-  const inRoot = `${prefix}${file}`;
-  const worktree = NESTED_WORKTREE.exec(inRoot)?.[0];
-  if (worktree === undefined) return { root, path: inRoot };
-  const path = inRoot.slice(worktree.length);
-  return path ? { root: `${root}/${worktree.replace(/\/$/, "")}`, path } : undefined;
+/** The top folders of the working trees that these sessions are in or know of. */
+export function worktreeRoots(checkouts: readonly Checkout[]): string[] {
+  return checkouts.flatMap(({ root, nested = [] }) => [root, ...nested.map((folder) => `${root}/${folder}`)]);
 }
+
+/**
+ * Where a workspace-relative file is: its working tree, and its path in there. A session may edit files in
+ * a worktree nested in its own tree: those are in that worktree, where a session working there names them
+ * without the worktree's folder. `roots` are the known worktrees; one in a usual folder needn't be among
+ * them. Undefined for a worktree's own folder.
+ */
+export function placeOf(file: string, { root, prefix }: Checkout, roots: readonly string[] = []): { root: string; path: string } | undefined {
+  const inRoot = `${prefix}${file}`;
+  const full = `${root}/${inRoot}`;
+  let worktree = NESTED_WORKTREE.exec(inRoot)?.[0].replace(/\/$/, "");
+  // The deepest of the known trees inside this one that holds the file.
+  for (const other of roots) {
+    if (!other.startsWith(`${root}/`) || (full !== other && !full.startsWith(`${other}/`))) continue;
+    const folder = other.slice(root.length + 1);
+    if (folder.length > (worktree?.length ?? 0)) worktree = folder;
+  }
+  if (worktree === undefined) return { root, path: inRoot };
+  const path = inRoot.slice(worktree.length + 1);
+  return path ? { root: `${root}/${worktree}`, path } : undefined;
+}
+
+/** Sessions that haven't changed for this long aren't compared: their changes are likely settled. */
+export const COMPARED_WITHIN_MS = 24 * 60 * 60 * 1000;
 
 /** Every session's paths go to every page, so each list is bounded. About 200 files of ordinary length. */
 export const MAX_CHANGED_PATHS_TEXT = 8000;
@@ -96,13 +114,13 @@ export interface ChangedPaths {
  * The files the nodes changed (reads don't count, and a rename counts under both names), relative to the
  * workspace. Past the bound, logged files are kept before auto-detected ones, and newer before older.
  */
-export function changedPaths(nodes: readonly MindmapNode[], workspacePath: string | undefined): ChangedPaths {
+export function changedPaths(nodes: readonly MindmapNode[], workspacePath: string | undefined, checkout?: Checkout): ChangedPaths {
   const files = new Map<string, { logged: boolean; timestamp: string }>();
   for (const node of nodes) {
     for (const touch of node.files) {
       if (touch.action === "read") continue;
       for (const logged of touch.action === "rename" ? [touch.path, touch.previousPath] : [touch.path]) {
-        const file = workspaceRelative(logged, workspacePath);
+        const file = sessionRelative(logged, workspacePath, checkout);
         if (file === undefined) continue;
         const earlier = files.get(file);
         files.set(file, {

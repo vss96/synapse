@@ -4,7 +4,7 @@ import { watch, existsSync, realpathSync, statSync, type FSWatcher } from "node:
 import path from "node:path";
 import * as store from "./store.js";
 import { collectsWorkspaceChanges, fileTouchTarget, recordedPaths, upsertFileTouches } from "./model/file-touch.js";
-import { now, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
+import { now, type Checkout, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -117,6 +117,15 @@ export async function repoRoot(dir: string): Promise<string | undefined> {
   }
   const parent = WORKTREE_FOLDER.exec(dir)?.[1];
   return parent && ((await repoRoot(parent)) ?? parent);
+}
+
+/** The working tree `dir` is in, and the worktrees nested in it; undefined outside one, or if `dir` is gone. */
+export async function checkoutAt(dir: string): Promise<Checkout | undefined> {
+  // Two lines; the second, `dir`'s folder in the tree, is empty at its top.
+  const [root, prefix = ""] = (await git(dir, ["rev-parse", "--show-toplevel", "--show-prefix"])).split("\n");
+  if (!root) return undefined;
+  const nested = await nestedWorktrees(root);
+  return { root, prefix, ...(nested.length ? { nested } : {}) };
 }
 
 /** What `read` found, or null if the mindmap can't be read: to the watcher, that's the same as one that's gone. */

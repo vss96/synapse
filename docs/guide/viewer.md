@@ -56,7 +56,8 @@ It means only that both sessions changed the file, not that their changes confli
 - **Which sessions**: those of one repository (all its worktrees) that aren't archived, haven't completed every task, and changed in the last day. A session without a `workspacePath` never takes part.
 - **Which changes**: creating, modifying, deleting and renaming; a rename counts under both names. Reading a file doesn't count. A file is matched by its place in the repository, so it's the same file in every worktree. Paths outside the session's workspace are left out.
 - **Auto-detected files** count between worktrees. Between sessions in one working tree they don't, and both agents must have logged the file: the [workspace watcher and git sync](./how-it-works#git-sync-and-the-workspace-watcher) can't tell which of those sessions made an edit.
-- **Subfolders of worktrees outside the repository**, such as `../app-fix/packages/web`: the viewer can't tell where in the repository such a workspace is, so it takes it for the root. It can then miss a file, or match another of the same name. Use the worktree's root as the workspace.
+- **Worktrees** can be in any folder: the viewer asks git [which working tree a workspace is in](./how-it-works#data-model). A session in one checkout that logs a file in a worktree nested inside it, such as `trees/fix`, counts as editing that worktree. For a worktree outside `.worktrees/` and `.claude/worktrees/`, that works only if it existed when the session's mindmap was created or last synced with git, or another session being compared is in it.
+- **Deleted worktrees**: a mindmap saved before the working tree was recorded, whose folder is gone, is placed by its path alone, and can miss a file.
 - **Very large sessions** are compared by about 200 files: those the agent logged first, then the most recently changed. So the warning can miss a file, and its count can be low.
 
 ## Sessions

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { MAX_CHANGED_PATHS_TEXT, changedPaths, checkoutOf, placeOf, workspaceRelative } from "../src/model/changed-paths.js";
+import { MAX_CHANGED_PATHS_TEXT, changedPaths, checkoutOf, placeOf, sessionRelative, workspaceRelative } from "../src/model/changed-paths.js";
 import { Timestamp, type FileTouch } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
@@ -47,6 +47,23 @@ describe("placeOf", () => {
     expect(placeOf("src/a.ts", checkoutOf("/code/app/.claude/worktrees/fix", "/code/app"))).toEqual(nested);
     expect(placeOf("a.ts", checkoutOf("/code/app/src", "/code/app"))).toEqual({ root: "/code/app", path: "src/a.ts" });
     expect(placeOf(".worktrees/fix", main)).toBeUndefined();
+  });
+});
+
+describe("placeOf", () => {
+  const main = { root: "/code/app", prefix: "" };
+
+  it("puts a file in the deepest known worktree that holds it", () => {
+    const roots = ["/code/app", "/code/app/trees/fix", "/code/app-other"];
+    expect(placeOf("trees/fix/src/a.ts", main, roots)).toEqual({ root: "/code/app/trees/fix", path: "src/a.ts" });
+    expect(placeOf("trees/fixed/a.ts", main, roots)).toEqual({ root: "/code/app", path: "trees/fixed/a.ts" });
+    expect(placeOf("trees/fix", main, roots)).toBeUndefined();
+    expect(placeOf(".worktrees/x/a.ts", main)).toEqual({ root: "/code/app/.worktrees/x", path: "a.ts" });
+  });
+
+  it("believes what git said over the paths", () => {
+    expect(checkoutOf("/link/app/pkg", "/code/app", { root: "/code/app", prefix: "pkg/" })).toEqual({ root: "/code/app", prefix: "pkg/" });
+    expect(sessionRelative("/code/app/pkg/a.ts", "/link/app/pkg", { root: "/code/app", prefix: "pkg/" })).toBe("a.ts");
   });
 });
 

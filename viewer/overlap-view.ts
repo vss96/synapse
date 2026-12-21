@@ -1,6 +1,6 @@
 /** The warnings about files two sessions both changed: a line on a card or row, and a note on a file. */
 
-import { checkoutOf, placeOf, workspaceRelative } from "../src/model/changed-paths.js";
+import { checkoutOf, placeOf, sessionRelative, worktreeRoots } from "../src/model/changed-paths.js";
 import type { FileTouch, MindmapDocument, MindmapListItem } from "../src/model/schema.js";
 import { escXml } from "./dom.js";
 import { findOverlaps, overlapText, type Overlap } from "./overlaps.js";
@@ -50,11 +50,13 @@ export function overlapNotes(doc: MindmapDocument): (touch: FileTouch) => string
   const item = state.sessions.find((s) => s.id === doc.id);
   const workspace = item?.workspacePath;
   if (!workspace || overlaps.length === 0) return () => "";
-  const checkout = checkoutOf(workspace, item.repoPath);
+  const checkout = checkoutOf(workspace, item.repoPath, item.checkout);
+  const others = state.sessions.flatMap((s) => (s.workspacePath ? [checkoutOf(s.workspacePath, s.repoPath, s.checkout)] : []));
+  const roots = worktreeRoots([checkout, ...others]);
   return (touch) => {
     const names = (touch.action === "rename" ? [touch.path, touch.previousPath] : [touch.path]).flatMap((p) => {
-      const file = workspaceRelative(p, workspace);
-      return (file !== undefined && placeOf(file, checkout)?.path) || [];
+      const file = sessionRelative(p, workspace, item.checkout);
+      return (file !== undefined && placeOf(file, checkout, roots)?.path) || [];
     });
     const links = overlaps
       .filter((o) => o.files.some((f) => names.includes(f)))

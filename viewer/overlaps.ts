@@ -4,10 +4,10 @@
  * Pure (the current time is a parameter), so it is unit-tested without a DOM.
  */
 
-import { checkoutOf, placeOf } from "../src/model/changed-paths.js";
+import { COMPARED_WITHIN_MS, checkoutOf, placeOf, worktreeRoots } from "../src/model/changed-paths.js";
 import type { MindmapListItem } from "../src/model/schema.js";
 import { repoKey } from "./agent-lanes.js";
-import { IDLE_AFTER_MS, isFinished } from "./session-filter.js";
+import { isFinished } from "./session-filter.js";
 
 /** Another session that changed some of the same files, named relative to the repository's root. */
 export interface Overlap {
@@ -17,7 +17,7 @@ export interface Overlap {
 
 /** Whether a session's changes are still in play: not archived or finished, and changed in the last day. */
 const takesPart = (s: MindmapListItem, nowMs: number): boolean =>
-  !s.archivedAt && !isFinished(s) && nowMs - new Date(s.updatedAt).getTime() <= IDLE_AFTER_MS;
+  !s.archivedAt && !isFinished(s) && nowMs - new Date(s.updatedAt).getTime() <= COMPARED_WITHIN_MS;
 
 interface Change {
   session: MindmapListItem;
@@ -38,12 +38,15 @@ export function findOverlaps(items: readonly MindmapListItem[], nowMs: number): 
   /** Who changed each file, by repository and then path. */
   const changes = new Map<string, Change[]>();
   const sharedBy = new Map<string, Map<string, Set<string>>>();
-  for (const session of items) {
+  const compared = items.flatMap((session) => {
     const repo = repoKey(session);
-    if (!repo || !session.workspacePath || !takesPart(session, nowMs)) continue;
-    const checkout = checkoutOf(session.workspacePath, session.repoPath);
+    if (!repo || !session.workspacePath || !takesPart(session, nowMs)) return [];
+    return [{ session, repo, checkout: checkoutOf(session.workspacePath, session.repoPath, session.checkout) }];
+  });
+  const roots = worktreeRoots(compared.map((c) => c.checkout));
+  for (const { session, repo, checkout } of compared) {
     const add = (file: string, logged: boolean) => {
-      const place = placeOf(file, checkout);
+      const place = placeOf(file, checkout, roots);
       if (!place) return;
       const { root, path } = place;
       const key = `${repo}\0${path}`;

@@ -276,6 +276,13 @@ const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW
 const latestWithStatus = (tasks: readonly TaskNode[], status: TaskStatus) =>
   tasks.filter((n) => n.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
+/** The paths a session under way changed, and where they are: what it takes to compare it with others. */
+function comparison(doc: MindmapDocument, nodes: MindmapDocument["nodes"][NodeId][]): Pick<MindmapListItem, "changedPaths" | "detectedPaths" | "checkout"> {
+  if (doc.archivedAt || isFinished(doc)) return {};
+  const paths = changedPaths(nodes, doc.workspacePath, doc.checkout);
+  return paths.changedPaths || paths.detectedPaths ? { ...paths, checkout: doc.checkout } : {};
+}
+
 function summarize(doc: MindmapDocument): MindmapListItem {
   const nodes = Object.values(doc.nodes);
   const tasks = nodes.filter(isTask);
@@ -302,8 +309,8 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     loggedFileCount: files.filter((f) => !f.autoDetected).length,
     // Labels first: they're short and they're what people remember, so long notes can't crowd them out.
     searchText: [...nodes.map((n) => n.label), ...nodes.flatMap((n) => n.notes ?? [])].join("\n").slice(0, MAX_SEARCH_TEXT),
-    // Only compared while the session is under way. Its age is left to the viewer: this summary is cached.
-    ...(doc.archivedAt || isFinished(doc) ? {} : changedPaths(nodes, doc.workspacePath)),
+    // Its age is left to whoever sends it: this summary is cached.
+    ...comparison(doc, nodes),
   };
 }
 

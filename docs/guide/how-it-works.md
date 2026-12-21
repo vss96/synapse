@@ -31,7 +31,7 @@
 | `GET /` | The viewer page (`viewer/index.html`) |
 | `GET /app.js` | The bundled viewer script |
 | `GET /logo.png`, `GET /favicon.png` | Images |
-| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths` and `detectedPaths` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
+| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths`, `detectedPaths` and `checkout` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
 | `GET /api/mindmaps/:id` | One full mindmap document, or `500` if it can't be read |
 | `DELETE /api/mindmaps/:id` | Deletes a mindmap and returns `{ id, deleted: true }`, or `404` if the ID is invalid or there's no such mindmap |
 | `POST /api/sync-git` | Body `{ "mindmapId": "…", "workspacePath"?: "…" }`. Runs [git sync](#git-sync) and returns `{ synced, mindmap }` |
@@ -42,7 +42,7 @@ All routes return `403` unless the `Host` header is `localhost`, `127.0.0.1`, or
 
 ### Comparing sessions' files
 
-The viewer warns when [two sessions changed the same file](./viewer#when-two-sessions-change-the-same-file). Each session's list entry carries the files it changed, relative to its `workspacePath`: `changedPaths` for those an agent logged and `detectedPaths` for those only the watcher or a git sync found. Both are left out of archived and finished sessions, and together hold up to 8,000 characters. The browser does the comparing, over the whole list, each time an entry changes. So one session's update also corrects the warnings on every other session, without the server sending them again.
+The viewer warns when [two sessions changed the same file](./viewer#when-two-sessions-change-the-same-file). Each session's list entry carries the files it changed, relative to its `workspacePath`: `changedPaths` for those an agent logged and `detectedPaths` for those only the watcher or a git sync found. Both are left out of archived and finished sessions and of ones that haven't changed for a day, and together hold up to 8,000 characters. The entry's [`checkout`](#data-model), sent with them, says where those paths are. The browser does the comparing, over the whole list, each time an entry changes. So one session's update also corrects the warnings on every other session, without the server sending them again.
 
 ## Git sync and the workspace watcher
 
@@ -129,6 +129,20 @@ A mindmap is one JSON document:
 ```
 
 A mindmap with a `workspacePath` in a git repository also has `repoPath`, the repository's main checkout, which is the same for all of its worktrees. It's saved by `create_mindmap` and `sync_git_status`, so it outlasts a deleted worktree. For a mindmap saved without one, the viewer asks git, and if the folder is gone it recognizes `<repo>/.claude/worktrees/<name>` and `<repo>/.worktrees/<name>` from the path. Any other deleted worktree keeps a group of its own.
+
+`create_mindmap` and `sync_git_status` also save `checkout`, the git working tree the workspace is in:
+
+```json
+"checkout": { "root": "/Users/me/code/api", "prefix": "packages/web/", "nested": ["trees/fix"] }
+```
+
+| Field | Description |
+|---|---|
+| `root` | The tree's top folder, as a real path, so symlinks are resolved |
+| `prefix` | The workspace's folder within it: `""`, or ending in `/` |
+| `nested` | The repository's other worktrees inside this tree, relative to `root`, at the time it was saved. Left out when there are none |
+
+It's optional. It's absent outside a repository and on mindmaps saved before it existed. For those, the viewer asks git when it lists a session it has to compare, once per workspace, without writing to the file. If git can't say, as for a deleted folder, the browser guesses from `workspacePath` and `repoPath`.
 
 An archived session also has `archivedAt`, the time it was archived in the viewer.
 
