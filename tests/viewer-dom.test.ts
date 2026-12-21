@@ -42,7 +42,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLSelectElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval",
+  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval", "HTMLSelectElement",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -573,6 +573,131 @@ describe("viewer page", () => {
     expect(height("mm_one_first")).toBe(height("mm_one_second") + 13);
   });
 
+  describe("keyboard shortcuts", () => {
+    const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
+    const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");
+
+    it("shows and hides the list with ?", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(isOpen(page)).toBe(false);
+
+      page.press("body", "?");
+      expect(isOpen(page)).toBe(true);
+      expect(dialog(page)?.querySelectorAll("tr").length).toBeGreaterThan(5);
+      expect(dialog(page)?.textContent).toContain("Go to the find box");
+
+      page.press("#shortcuts-close", "?");
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("opens from the legend and closes with its button", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.click("#shortcuts-btn");
+      expect(isOpen(page)).toBe(true);
+      page.click("#shortcuts-close");
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("opens from the ? button in the controls, which no longer hides the legend", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const legendClosed = () => page.document.body.classList.contains("legend-closed");
+      const before = legendClosed();
+      page.click("#help-btn");
+      expect(page.document.querySelector("#shortcuts")?.hasAttribute("open")).toBe(true);
+      expect(legendClosed()).toBe(before);
+      page.click("#shortcuts-close");
+      page.click("#legend-toggle");
+      expect(legendClosed()).toBe(!before);
+    });
+
+    it("closes with Esc without clearing a highlight behind it", async () => {
+      const doc = plan("mm_one");
+      const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
+      worked.files.push({ path: "a.ts", action: "modify", changes: [], timestamp: doc.updatedAt });
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_file"]');
+      page.click(".file-path");
+      page.press("body", "?");
+      // The browser closes the dialog on Escape itself; the simulated DOM doesn't, so this checks the
+      // page doesn't act on the Escape too.
+      expect(isOpen(page)).toBe(true);
+      page.press("#shortcuts-close", "Escape");
+      expect(page.document.querySelector(".node-group.file-highlighted")).not.toBeNull();
+    });
+
+    it("closes on a click on the backdrop, not on one on its own padding", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.press("body", "?");
+      const box = dialog(page);
+      if (!box) throw new Error("no dialog");
+      const rect = { left: 100, right: 300, top: 100, bottom: 300, x: 100, y: 100, width: 200, height: 200 };
+      Object.defineProperty(box, "getBoundingClientRect", { value: () => ({ ...rect, toJSON: () => rect }) });
+      const clickAt = (clientX: number, clientY: number) => box.dispatchEvent(new page.window.MouseEvent("click", { bubbles: true, clientX, clientY }));
+      clickAt(105, 105); // the dialog's padding
+      expect(isOpen(page)).toBe(true);
+      clickAt(20, 20); // the backdrop
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("lists every key the guide's Keyboard table does", async () => {
+      const guide = readFileSync(path.join(ROOT_DIR, "docs", "guide", "viewer.md"), "utf-8");
+      const table = guide.slice(guide.indexOf("## Keyboard"), guide.indexOf("\n## ", guide.indexOf("## Keyboard") + 1));
+      const documented = new Set([...table.matchAll(/<kbd>(.*?)<\/kbd>/g)].map((m) => m[1] ?? ""));
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const listed = new Set([...(dialog(page)?.querySelectorAll("kbd") ?? [])].map((el) => el.textContent));
+      // Tab is described below the table, not a shortcut of its own.
+      expect([...documented].filter((k) => k !== "Tab" && !listed.has(k))).toEqual([]);
+      expect(listed.has("o") && listed.has("n")).toBe(true);
+    });
+
+    it("keeps the page's shortcuts off while the list is open", async () => {
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one, plan("mm_two")] });
+      await page.settle();
+      // A card changed since it was seen, so n would have something to go to.
+      const later = Timestamp.parse(new Date(Date.parse(one.updatedAt) + 60_000).toISOString());
+      const changed: MindmapDocument = structuredClone(one);
+      const first = changed.nodes[NodeId.parse("mm_one_first")];
+      if (first) first.updatedAt = later;
+      changed.updatedAt = later;
+      page.server.docs[0] = changed;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(changed) });
+      await page.settle();
+      const catchUp = () => page.document.querySelector("#catch-up-btn")?.textContent;
+      const selected = () => page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id");
+      expect(catchUp()).toBe("Catch up 1");
+      const before = selected();
+      const hash = page.window.location.hash;
+      const sidebarCollapsed = page.document.body.classList.contains("sidebar-collapsed");
+      page.press("body", "?");
+      for (const target of ["body", "#shortcuts-close"]) {
+        for (const key of ["/", "o", "n", "]"]) page.press(target, key);
+        page.document.querySelector(target)?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
+      }
+      await page.settle();
+      expect(isOpen(page)).toBe(true);
+      expect(page.document.activeElement?.id).not.toBe("map-search");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.document.body.classList.contains("sidebar-collapsed")).toBe(sidebarCollapsed);
+      expect(page.window.location.hash).toBe(hash);
+      expect(selected()).toBe(before);
+      expect(catchUp()).toBe("Catch up 1");
+    });
+
+    it("leaves ? alone while you type", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.press("#map-search", "?");
+      expect(isOpen(page)).toBe(false);
+    });
+  });
+
   describe("opening files in an editor", () => {
     function withFiles() {
       const doc = { ...plan("mm_one"), workspacePath: "/code/my app" };
@@ -1062,6 +1187,66 @@ describe("viewer page", () => {
       page.click('.agent-card[data-session-id="mm_one"]');
       await page.settle();
       expect(page.document.querySelector(".node-group.unseen")?.getAttribute("data-node-id")).toBe("mm_one_first");
+    });
+
+    it("marks the activity logged since you last looked", async () => {
+      const one = plan("mm_one");
+      one.activityLog.push({ timestamp: one.updatedAt, message: "Planned the work" });
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const next = changed(one, "mm_one_first");
+      next.activityLog.unshift({ timestamp: next.updatedAt, message: "Finished the first step", nodeId: NodeId.parse("mm_one_first") });
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      const tab = () => page.document.querySelector('.sidebar-tab[data-tab="activity"]');
+      expect(tab()?.textContent).toBe("Activity (1 new)");
+
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+      expect(page.document.querySelector(".activity-new-summary")?.textContent).toContain("1 new since you last looked");
+      expect(page.document.querySelectorAll(".activity-item.unseen").length).toBe(1);
+      // The entry you'd already seen sits below a divider.
+      expect(page.document.querySelector(".activity-seen-divider + .section-title + .activity-item")?.textContent).toContain("Planned the work");
+
+      page.click("[data-mark-seen]");
+      await page.settle();
+      expect(tab()?.textContent).toBe("Activity");
+      expect(page.document.querySelector(".activity-new-summary")).toBeNull();
+      expect(page.document.querySelectorAll(".activity-item.unseen").length).toBe(0);
+      expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
+    });
+
+    it("keeps the seen divider below every new entry after you open one of them", async () => {
+      const one = plan("mm_one");
+      one.activityLog.push({ timestamp: one.updatedAt, message: "Planned the work" });
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const first = changed(one, "mm_one_first");
+      const next = changed(first, "mm_one_second");
+      next.activityLog.unshift(
+        { timestamp: next.updatedAt, message: "Finished the second step", nodeId: NodeId.parse("mm_one_second") },
+        { timestamp: first.updatedAt, message: "Finished the first step", nodeId: NodeId.parse("mm_one_first") },
+      );
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+
+      // Opening the newest entry marks only its card seen: the older new entry stays new, under it.
+      page.click('.activity-item[data-jump-node="mm_one_second"]');
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+      const unseen = [...page.document.querySelectorAll(".activity-item.unseen")];
+      expect(unseen.map((el) => el.textContent?.includes("Finished the first step"))).toEqual([true]);
+      const dividers = page.document.querySelectorAll(".activity-seen-divider");
+      expect(dividers.length).toBe(1);
+      const divider = dividers[0];
+      if (!divider) throw new Error("no divider");
+      for (const item of unseen) expect(item.compareDocumentPosition(divider) & page.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(page.document.querySelector(".activity-seen-divider + .section-title + .activity-item")?.textContent).toContain("Planned the work");
     });
 
     it("keeps changes that arrived behind the overview unseen when you go elsewhere", async () => {

@@ -101,7 +101,8 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
 - **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
-- **?**: show or hide the legend.
+- **ⓘ**: show or hide the legend.
+- **?**: show the [keyboard shortcuts](#keyboard).
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
@@ -116,6 +117,7 @@ The viewer remembers, in your browser, what each session looked like when you la
 - **✓** beside it marks every card as seen.
 - Leaving a session, by opening another one, the overview or a file from disk, or by closing or reloading the tab, marks everything it showed as seen. Changes that arrive while the overview is open stay unseen until you open the session.
 - Tabs in the same browser share what you've seen: catching up in one clears the dots in the others.
+- The [Activity tab](#activity-tab) marks the entries logged since you last looked.
 
 ## Find on the map
 
@@ -130,19 +132,22 @@ A file path or symbol matches every card that logged it, including the old names
 
 The viewer follows your system's light or dark setting.
 
-To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) below 1400 pixels wide, and the toolbar shows icons only below 1200. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **?**. The viewer remembers both. Clicking a card brings the side panel back.
+To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) below 1400 pixels wide, and the toolbar shows icons only below 1200. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The viewer remembers both. Clicking a card brings the side panel back.
 
 Below 900 pixels wide, for example in a side pane next to your editor, the layout changes:
 
 - The Inspector, Changes, and Activity tabs move below the canvas.
 - **☰** opens the session list as a drawer over the canvas. Picking a session, clicking outside the drawer, or pressing <kbd>Esc</kbd> closes it.
-- The legend starts closed. **?** opens it above the controls.
+- The legend starts closed. **ⓘ** opens it above the controls.
 - **◨** or <kbd>]</kbd> hides the panel below the canvas.
 
 ## Keyboard
 
+Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts** in the legend, to see these keys in the viewer.
+
 | Key | Where | What it does |
 |---|---|---|
+| <kbd>?</kbd> | Anywhere | Show or hide the list of shortcuts |
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
@@ -195,6 +200,8 @@ The Activity tab is a timeline of everything that happened in the session, newes
 Files that only the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picked up are left out at first, because there can be hundreds of them. Click **Auto-detected file changes (N)** to mix them in, and again to take them out. A session keeps 100 entries, and these are the first to go when it's full, so a busy workspace can't push out the history of what the agent did. The [Changes tab](#changes-tab) always lists every file.
 
 Click an entry to select its node and bring it into view. The tab stays open, so you can step through entries one by one, and the entries about the selected node are marked with a blue bar. Entries about a node that has since been removed can't be clicked.
+
+Entries logged since you [last looked](#what-changed-since-you-last-looked) are tagged **new**, and the tab counts them, for example **Activity (3 new)**. A **Seen before** line marks where the entries you'd already seen begin. Seeing a card, by selecting it or catching up, also counts for the entries about it. Click **Mark seen** at the top to mark everything as seen.
 
 ![Activity feed](../screenshots/activity-feed.png)
 
