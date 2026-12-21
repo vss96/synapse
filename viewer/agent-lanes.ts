@@ -26,7 +26,10 @@ export function laneOf(s: MindmapListItem, nowMs: number): Lane {
   return "waiting";
 }
 
-/** A working agent that has logged nothing for this long is worth a look: it may have stopped. */
+/**
+ * A working session unchanged for this long is worth a look: its agent may have stopped. Files the
+ * workspace watcher picks up count as changes, so an agent that edits without logging isn't quiet.
+ */
 export const STALLED_AFTER_MS = 30 * 60 * 1000;
 
 /** Whether a session in the Working lane has gone quiet. Long steps go quiet too, so this is a hint, not a lane. */

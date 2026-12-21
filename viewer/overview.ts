@@ -64,7 +64,7 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
     : "";
   const active = s.activeTask ? `<div class="agent-task tone-in_progress">◐ ${escXml(s.activeTask)}</div>` : "";
   const stalled = isStalled(s, nowMs)
-    ? `<div class="agent-stalled" title="The agent has logged nothing for this long. It may be on a long step, or it may have stopped.">⏸ Quiet for ${duration(nowMs - Date.parse(s.updatedAt))}</div>`
+    ? `<div class="agent-stalled" title="Nothing has been logged and no file change picked up for this long. The agent may be on a long step, or it may have stopped.">⏸ Quiet for ${duration(nowMs - Date.parse(s.updatedAt))}</div>`
     : "";
   return `
     <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
