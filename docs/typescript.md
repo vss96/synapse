@@ -75,7 +75,7 @@ if (isJsonObject(parsed)) return parsed;
 
 - **In `src/`**, parse with the zod schema: `MindmapDocument.safeParse(JSON.parse(raw))`.
 - **Without a schema**, narrow by hand, or write a type guard when you need the check more than once (`isJsonObject` in `installer.ts`).
-- **In the viewer**, which can't use zod, narrow what the user or the browser controls: `localStorage` (the collapsed groups), the URL hash and `data-*` attributes (`nodeById`, `isChangeKind`, `SIDEBAR_TABS.find(...)`). JSON from the Synapse server goes through `serverJson<T>()`, the one place where the viewer trusts the server's types. Files opened from disk go through `isMindmapDocument` in `local-file.ts`, a type guard written by hand.
+- **In the viewer**, which can't use zod, narrow what the user or the browser controls: `localStorage` (the collapsed groups), the URL hash and `data-*` attributes (`nodeById`, `isChangeKind`, `SIDEBAR_TABS.find(...)`). JSON from the Synapse server goes through `serverJson<T>()`, the one place where the viewer trusts the server's types. Files opened from disk go through `readMindmapDocument` in `local-file.ts`, which checks them by hand.
 - **In `catch`**, `err` is `unknown`. Use `err instanceof Error ? err.message : String(err)`. Check Node error codes with `errorCode(err) === "EADDRINUSE"` (from `src/errors.ts`) instead of casting to `NodeJS.ErrnoException`.
 
 ### Avoid `as` and `!`

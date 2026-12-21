@@ -5,6 +5,7 @@ import type { MindmapDocument } from "../src/model/schema.js";
 import {
   READABLE_SCALE,
   centerCamera,
+  clearCovers,
   fitCamera,
   fitScale,
   pathCamera,
@@ -44,6 +45,7 @@ export function showNode(id: string): void {
 
 const viewport = byId("viewport");
 export const svgEl = byId("svg", SVGSVGElement);
+const findBox = query(".map-search");
 
 let camera: Camera = { scale: 1, tx: 0, ty: 0 };
 /** The pointer dragging the canvas, if one is. */
@@ -82,9 +84,45 @@ export function placeCamera(doc: MindmapDocument): void {
   applyTransform();
 }
 
+/** Told where the camera is, the size it fills (above the bottom controls) and the whole canvas's. */
+type CameraListener = (camera: Camera, view: Size, canvas: Size) => void;
+let cameraListener: CameraListener = () => {};
+
+export function onCameraChange(listener: CameraListener): void {
+  cameraListener = listener;
+}
+
+/** The panel over the canvas that a camera would bring up, if any, in view pixels. */
+type Cover = (camera: Camera, view: Size, canvas: Size) => Box | null;
+let coverAt: Cover = () => null;
+
+export function setCover(cover: Cover): void {
+  coverAt = cover;
+}
+
+const canvasSize = (): Size => ({ w: viewport.clientWidth, h: viewport.clientHeight });
+
+/** `next`, moved if need be so that the find box and the minimap hide none of these cards. */
+function clearOfPanels(next: Camera, boxes: readonly Box[]): Camera {
+  const view = viewSize();
+  const canvas = canvasSize();
+  const find = { x: findBox.offsetLeft, y: findBox.offsetTop, w: findBox.offsetWidth, h: findBox.offsetHeight };
+  return clearCovers(next, boxes, view, (c) => [find, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
+}
+
 function applyTransform() {
   const { scale, tx, ty } = camera;
+  // Measured before the scene changes, so panning doesn't make the browser lay the page out twice.
+  const view = viewSize();
+  const canvas = canvasSize();
   svgEl.querySelector(".scene")?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
+  cameraListener(camera, view, canvas);
+}
+
+/** Put scene point (x, y) in the middle of the view, at the same zoom. */
+export function moveView(x: number, y: number): void {
+  camera = centerCamera(x, y, viewSize(), camera.scale);
+  applyTransform();
 }
 
 function viewSize(): Size {
@@ -131,7 +169,8 @@ function initialView() {
     camera = pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize());
     return applyTransform();
   }
-  camera = pathCamera([...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []), viewSize());
+  const path = [...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []);
+  camera = clearOfPanels(pathCamera(path, viewSize()), path.slice(-1)); // the active task, at its end
   applyTransform();
 }
 
@@ -143,7 +182,7 @@ export function revealNodes(ids: readonly string[]): void {
   const y = Math.min(...boxes.map((b) => b.y));
   const w = Math.max(...boxes.map((b) => b.x + b.w)) - x;
   const h = Math.max(...boxes.map((b) => b.y + b.h)) - y;
-  camera = revealCamera(camera, { x, y, w, h }, viewSize());
+  camera = clearOfPanels(revealCamera(camera, { x, y, w, h }, viewSize()), boxes);
   applyTransform();
 }
 
@@ -211,13 +250,16 @@ const fitAboveOverlays = () => {
   svgEl.style.height = `${Math.max(0, bottomOverlays.offsetTop - 8)}px`;
 };
 fitAboveOverlays(); // now, not only when observed: the first view is measured against this size
-const overlayObserver = new ResizeObserver(fitAboveOverlays);
+const overlayObserver = new ResizeObserver(() => {
+  fitAboveOverlays();
+  applyTransform(); // the camera stays, but what it shows has changed
+});
 [viewport, bottomOverlays].forEach((el) => overlayObserver.observe(el));
 
 // Pointer events, so touch and pen pan the canvas too. Capture keeps the drag going outside it. Only the
 // pointer that started a drag moves it, or a second finger would make the canvas jump between the two.
 viewport.addEventListener("pointerdown", (e) => {
-  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .flow-label, .canvas-bottom, .map-search"))) return;
+  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .flow-label, .canvas-bottom, .map-search, .minimap"))) return;
   panning = e.pointerId;
   startX = e.clientX; startY = e.clientY;
   startTx = camera.tx; startTy = camera.ty;

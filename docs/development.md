@@ -52,10 +52,14 @@ viewer/
   sidebar.ts       The Inspector, Changes and Activity tabs
   sessions.ts      The session list, and opening sessions
   overview.ts      The overview board of every session
+  peek.ts          The panel that shows where a session on the overview stands, without opening it
   notify.ts        Desktop notifications, behind the bell in the header
   find.ts          The find box
+  minimap.ts       The small drawing of the map at the top right of the canvas
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
+  viewed.ts        "Viewed" marks on changed files, and which have changed since (pure, unit-tested)
+  viewed-store.ts  Remembering those marks per session
   toast.ts         Short messages, with an optional Undo
   command-menu.ts  The command menu (⌘K)
   command-match.ts  Matching the command menu's entries (pure, unit-tested)
@@ -68,9 +72,12 @@ viewer/
   link-routing.ts  Flow link curves and label pills (pure, unit-tested)
   text-fit.ts      Fitting card text to a pixel width (pure, unit-tested)
   camera.ts        Pan/zoom math (pure, unit-tested)
+  minimap-geometry.ts  Where the minimap draws the map and the view (pure, unit-tested)
   search.ts        Matching cards for the find box (pure, unit-tested)
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)
+  pins.ts          Pinned sessions: their order and group (pure, unit-tested)
+  pin-store.ts     Remembering the pinned sessions in the browser
   agent-lanes.ts   The overview's lanes, and which live changes to announce (pure, unit-tested)
   overlaps.ts      Which sessions changed the same files (pure, unit-tested)
   overlap-view.ts  The warnings that two sessions changed a file
@@ -78,6 +85,8 @@ viewer/
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
+  peek-nav.ts      Where the arrow keys go on the overview board (pure, unit-tested)
+  session-parts.ts Now / Next and activity entries, shared by the Inspector and peek
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
