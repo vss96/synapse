@@ -19,6 +19,7 @@ import "./shortcuts.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
 import { onRender, render, state, unseenCards } from "./state.js";
 import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
+import { onViewedElsewhere } from "./viewed-store.js";
 import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
 import { renderTimeline } from "./timeline-bar.js";
@@ -130,6 +131,7 @@ onSeenElsewhere(() => {
   renderSessions();
   render();
 });
+onViewedElsewhere(render);
 
 // Keep the cards' "5m ago" current while nothing else redraws them.
 setInterval(() => {

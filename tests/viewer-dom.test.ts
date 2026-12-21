@@ -1338,6 +1338,128 @@ describe("viewer page", () => {
     });
   });
 
+  describe("marking changed files as viewed", () => {
+    function reviewed(id = "mm_one") {
+      const doc = plan(id);
+      const task = addChild(doc, { type: "task", label: "Edit", id: `${id}_edit` });
+      for (const [i, file] of ["src/a.ts", "src/b.ts"].entries()) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:0${9 - i}.000Z`);
+        task.files.push({ path: file, action: "modify", changes: [{ kind: "fix", symbol: "go" }], timestamp });
+      }
+      return { doc, task };
+    }
+    const box = (file: string) => `input[data-viewed="${file}"]`;
+    async function openChanges(doc: MindmapDocument) {
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      const tick = (file: string) => {
+        const el = page.document.querySelector(box(file));
+        if (!(el instanceof page.window.HTMLInputElement)) throw new Error(`No checkbox for ${file}`);
+        el.focus();
+        el.click();
+      };
+      const rows = () => [...page.document.querySelectorAll(".file-item")].map((el) => el.getAttribute("data-file-path"));
+      const title = () => page.document.querySelector(".changed-head .section-title")?.textContent;
+      return { ...page, tick, rows, title };
+    }
+
+    it("collapses the file and counts it, without highlighting it", async () => {
+      const page = await openChanges(reviewed().doc);
+      expect(page.document.querySelector(box("src/a.ts"))?.getAttribute("aria-label")).toBe("Viewed src/a.ts");
+      page.tick("src/a.ts");
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.classList.contains("viewed")).toBe(true);
+      expect(row?.querySelector(".change-list")).toBeNull();
+      expect(row?.classList.contains("active-highlight")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/a.ts");
+
+      page.click(".viewed-mark");
+      expect(page.document.querySelector(".file-item.active-highlight")).toBeNull();
+    });
+
+    it("hides viewed files, moving focus on, and says when none are left", async () => {
+      const page = await openChanges(reviewed().doc);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      page.tick("src/b.ts");
+      expect(page.rows()).toEqual([]);
+      expect(page.document.querySelector("#file-list")?.textContent).toContain("All 2 changed files are viewed.");
+      expect(page.document.activeElement?.getAttribute("data-focus")).toBe("hide-viewed");
+    });
+
+    it("moves focus on to the file that takes the hidden one's place, past the first page", async () => {
+      const { doc, task } = reviewed();
+      task.files.length = 0;
+      for (let i = 10; i < 70; i++) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:${89 - i < 60 ? String(89 - i).padStart(2, "0") : "59"}.000Z`);
+        task.files.push({ path: `src/f${i}.ts`, action: "modify", changes: [], timestamp });
+      }
+      const page = await openChanges(doc);
+      const shown = () => page.rows();
+      page.tick(`${shown()[0]}`);
+      page.click("[data-hide-viewed]");
+      const last = `${shown()[49]}`;
+      page.tick(last);
+      expect(shown()).not.toContain(last);
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe(`${shown()[49]}`);
+    });
+
+    it("keeps a highlighted file's row while its cards are highlighted, though it's viewed and hidden", async () => {
+      const page = await openChanges(reviewed().doc);
+      const row = '.file-item[data-file-path="src/a.ts"]';
+      page.click(row);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/a.ts", "src/b.ts"]);
+      expect(page.document.querySelector(`${row}.viewed.active-highlight`)).not.toBeNull();
+
+      const button = page.document.querySelector('[data-focus="file:src/a.ts"]');
+      if (button instanceof page.window.HTMLButtonElement) button.focus();
+      page.click(row);
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+    });
+
+    it("clears the mark when the file changes again, keeping focus through the live update", async () => {
+      const { doc, task } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      page.tick("src/b.ts");
+      const first = task.files[0];
+      if (first) first.timestamp = now();
+      doc.updatedAt = now();
+      page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc) });
+      await page.settle();
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.textContent).toContain("Changed since viewed");
+      expect(row?.querySelector("input")?.hasAttribute("checked")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toContain("src/a.ts");
+    });
+
+    it("keeps the marks on a file from disk apart from the session's", async () => {
+      const { doc } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      const saved = page.window.localStorage.getItem("synapse.viewed");
+      const input = page.document.querySelector("#file-upload");
+      if (!(input instanceof page.window.HTMLInputElement)) throw new Error("No file input");
+      Object.defineProperty(input, "files", { value: [new page.window.File([JSON.stringify(doc)], "copy.json")], configurable: true });
+      input.dispatchEvent(new page.window.Event("change"));
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      expect(page.document.querySelector(".file-item.viewed")).toBeNull();
+      page.tick("src/b.ts");
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toBe(saved);
+    });
+  });
+
   describe("overview board", () => {
     const lane = (page: ReturnType<typeof openViewer>, name: string) =>
       [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));

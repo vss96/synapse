@@ -56,6 +56,8 @@ viewer/
   minimap.ts       The small drawing of the map at the top right of the canvas
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
+  viewed.ts        "Viewed" marks on changed files, and which have changed since (pure, unit-tested)
+  viewed-store.ts  Remembering those marks per session
   toast.ts         Short messages, with an optional Undo
   command-menu.ts  The command menu (⌘K)
   command-match.ts  Matching the command menu's entries (pure, unit-tested)
