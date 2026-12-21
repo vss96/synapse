@@ -12,11 +12,14 @@ interface Shortcut {
 /** Every key the viewer answers to. Keep it in step with the Keyboard table in docs/guide/viewer.md. */
 export const SHORTCUTS: Shortcut[] = [
   { keys: [["?"]], where: "Anywhere", what: "Show or hide these shortcuts" },
+  { keys: [["⌘", "K"], ["Ctrl", "K"]], where: "Anywhere", what: "Open the command menu, to go to a session or run an action" },
   { keys: [["/"]], where: "Anywhere", what: "Go to the find box" },
   { keys: [["o"]], where: "Anywhere", what: "Show or hide the overview of every session" },
   { keys: [["n"]], where: "Anywhere", what: "Go to the next card that changed since you last looked" },
   { keys: [["⌥", "↑"], ["⌥", "↓"]], where: "Anywhere", what: "Previous or next session" },
   { keys: [["]"]], where: "Anywhere", what: "Show or hide the side panel" },
+  { keys: [["⇧", "1"]], where: "Anywhere", what: "Fit the whole map" },
+  { keys: [["⇧", "2"]], where: "Anywhere", what: "Zoom to the selected card and its branch" },
   { keys: [["Esc"]], where: "Anywhere", what: "Close the session drawer or peek, or clear a file or change-kind highlight" },
   { keys: [["Enter"]], where: "On a session title", what: "Open that session" },
   { keys: [["Space"]], where: "On an overview card", what: "Peek at its session, or close peek" },

@@ -168,6 +168,7 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | Key | Where | What it does |
 |---|---|---|
 | <kbd>?</kbd> | Anywhere | Show or hide the list of shortcuts |
+| <kbd>⌘</kbd> <kbd>K</kbd> / <kbd>Ctrl</kbd> <kbd>K</kbd> | Anywhere | Open the [command menu](#command-menu) |
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
@@ -178,6 +179,8 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>Tab</kbd> | On a peeked card | Move into peek; Shift+Tab goes back |
 | <kbd>Enter</kbd> | On an overview card | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |
+| <kbd>⇧</kbd> <kbd>1</kbd> | Anywhere | Fit the whole map |
+| <kbd>⇧</kbd> <kbd>2</kbd> | Anywhere | Zoom to the selected card and its branch, unfolding or switching to the split view if it's hidden |
 | <kbd>Esc</kbd> | Anywhere | Close the session drawer or peek, or clear a file or change-kind highlight |
 | <kbd>←</kbd> / <kbd>→</kbd> | On a card | Go to its parent, or to its first child |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | On a card | Go to the previous or next sibling |
@@ -185,6 +188,10 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>-</kbd> / <kbd>+</kbd> | On a card | Fold or unfold its branch |
 
 <kbd>Tab</kbd> reaches the map at the selected card. Moving between cards selects them and brings them into view.
+
+## Command menu
+
+Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and Linux; on macOS that also works, except in a text box, where it deletes to the end of the line) and type part of a session's title, repository or status, or of an action such as "fit" or "legend". Pick with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>Enter</kbd>. Before you type, it lists your most recently updated sessions and then every action. It lists only what you can do right now: map actions are left out on the overview, and archived sessions aren't listed.
 
 ## Inspector
 

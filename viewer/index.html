@@ -1570,6 +1570,38 @@
     padding: 0 5px;
   }
 
+  /* The command menu: near the top, so the list grows down without moving the box being typed in. */
+  .command-menu {
+    width: min(560px, calc(100vw - 24px));
+    margin: 12vh auto auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 12px 40px var(--shadow);
+  }
+  .command-menu::backdrop { background: rgba(0, 0, 0, 0.35); }
+  .command-menu input {
+    width: 100%;
+    padding: 14px 16px;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+  }
+  #command-list { max-height: min(400px, 60vh); overflow-y: auto; padding: 6px; }
+  .command { display: flex; align-items: baseline; gap: 8px; padding: 8px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; }
+  .command:hover { background: var(--control-hover); }
+  .command[aria-selected="true"] { background: color-mix(in srgb, var(--blue) 16%, var(--panel)); }
+  .command-label { overflow-wrap: anywhere; }
+  .command-detail { flex: 1; min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .command kbd { margin-left: auto; font-family: inherit; font-size: 11px; color: var(--muted); }
+  .command-none { padding: 12px 10px; font-size: 13px; color: var(--muted); }
+
   .shortcuts {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 64px);
@@ -1897,6 +1929,10 @@
   <div id="shortcuts-list"></div>
 </dialog>
 
+<dialog id="command-menu" class="command-menu" aria-label="Command menu">
+  <input id="command-input" type="text" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-label="Go to a session or run a command" placeholder="Go to a session or run a command…" autocomplete="off" spellcheck="false">
+  <div id="command-list" role="listbox" tabindex="-1" aria-label="Sessions and commands"></div>
+</dialog>
 <div id="peek-status" class="sr-only" role="status"></div>
 
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>

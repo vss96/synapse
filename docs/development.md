@@ -57,6 +57,8 @@ viewer/
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
   toast.ts         Short messages, with an optional Undo
+  command-menu.ts  The command menu (⌘K)
+  command-match.ts  Matching the command menu's entries (pure, unit-tested)
   shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
   timeline-bar.ts  The timeline strip under the header
   display.ts       Labels, glyphs, tones and tallies
