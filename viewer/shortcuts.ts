@@ -1,6 +1,6 @@
 /** The keyboard shortcuts dialog, opened with "?" or from the legend. */
 
-import { byId, escXml } from "./dom.js";
+import { byId, escXml, isTyping } from "./dom.js";
 
 interface Shortcut {
   /** Alternatives, each a sequence of keys pressed together. */
@@ -49,8 +49,8 @@ dialog.addEventListener("click", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
-  const t = e.target;
-  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable)) return;
+  // Not shortcutBlocked: "?" also closes the dialog it opened.
+  if (isTyping(e.target)) return;
   e.preventDefault();
   toggleShortcuts();
 });
