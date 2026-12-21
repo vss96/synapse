@@ -234,3 +234,60 @@ describe("viewer layout", () => {
     expect(box(layout(doc), a.id).left - box(layout(doc), ROOT_ID).right).toBeGreaterThan(gapWithoutLinks);
   });
 });
+
+describe("centered layout", () => {
+  function centered(doc: MindmapDocument, mode: ViewMode = "all"): Layout {
+    const result = layoutTree(doc, mode, sizeOf, new Set(), { centered: true });
+    if (!result) throw new Error("no root");
+    return result;
+  }
+
+  it("puts the plan right of the root and the mental model left, mirrored", () => {
+    const doc = emptyDoc();
+    const plan = tasks(doc, 3);
+    const component = addChild(doc, { type: "component", label: "API" });
+    const inner = addChild(doc, { type: "decision", label: "Use zod", parent: component.id });
+    const l = centered(doc);
+    const root = box(l, ROOT_ID);
+    for (const id of plan) expect(box(l, id).left).toBeGreaterThan(root.right);
+    expect(box(l, component.id).right).toBeLessThan(root.left);
+    expect(box(l, inner.id).right).toBeLessThan(box(l, component.id).left);
+    expect(l.positions.get(component.id)?.side).toBe(-1);
+    expect(l.positions.get(plan[0] ?? ROOT_ID)?.side).toBe(1);
+    expect(l.positions.get(ROOT_ID)?.side).toBeUndefined();
+    // The same distance from the root on both sides.
+    expect(root.left - box(l, component.id).right).toBe(box(l, plan[0] ?? ROOT_ID).left - root.right);
+    expectNoOverlaps(l);
+  });
+
+  it("balances a plan with nothing else across both sides, keeping its order", () => {
+    const doc = emptyDoc();
+    const plan = tasks(doc, 4);
+    const l = centered(doc);
+    const sides = plan.map((id) => l.positions.get(id)?.side);
+    expect(sides).toEqual([1, 1, -1, -1]);
+    expect(box(l, plan[2] ?? ROOT_ID).top).toBeLessThan(box(l, plan[3] ?? ROOT_ID).top);
+    expectNoOverlaps(l);
+  });
+
+  it("mirrors a grid on the left, frame and all", () => {
+    const doc = emptyDoc();
+    tasks(doc, 1);
+    const component = addChild(doc, { type: "component", label: "API" });
+    const parts = Array.from({ length: GRID_MIN }, (_, i) => addChild(doc, { type: "component", label: `Part ${i}`, parent: component.id }).id);
+    const l = centered(doc);
+    const grid = l.grids[0];
+    expect(grid?.side).toBe(-1);
+    expect((grid?.x ?? 0) + (grid?.w ?? 0)).toBeLessThan(box(l, component.id).left);
+    for (const id of parts) expect(box(l, id).right).toBeLessThanOrEqual((grid?.x ?? 0) + (grid?.w ?? 0));
+    expectNoOverlaps(l);
+  });
+
+  it("keeps a single branch to the right, as the tree does", () => {
+    const doc = emptyDoc();
+    const [only] = tasks(doc, 1);
+    const l = centered(doc);
+    expect(box(l, only ?? ROOT_ID).left).toBeGreaterThan(box(l, ROOT_ID).right);
+    expect(l.positions).toEqual(layout(doc).positions);
+  });
+});

@@ -549,6 +549,55 @@ describe("viewer page", () => {
     expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
   });
 
+  describe("opening files in an editor", () => {
+    function withFiles() {
+      const doc = { ...plan("mm_one"), workspacePath: "/code/my app" };
+      const worked = addChild(doc, { type: "task", label: "With files", id: "mm_one_file" });
+      worked.files.push(
+        { path: "src/a.ts", action: "modify", lines: "42-50", changes: [], timestamp: doc.updatedAt },
+        { path: "old.ts", action: "delete", changes: [], timestamp: doc.updatedAt },
+      );
+      return doc;
+    }
+    const link = (page: ReturnType<typeof openViewer>) => page.document.querySelector(".open-file");
+
+    it("links each file to its line in the chosen editor", async () => {
+      const page = openViewer({ docs: [withFiles()] });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_file"]');
+      expect(link(page)?.getAttribute("href")).toBe("vscode://file/code/my%20app/src/a.ts:42");
+      expect(link(page)?.getAttribute("title")).toBe("Open in VS Code at line 42");
+      // A deleted file has nothing to open.
+      expect(page.document.querySelectorAll(".open-file").length).toBe(1);
+
+      page.click(".open-file");
+      expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+    });
+
+    it("remembers the editor picked", async () => {
+      const page = openViewer({ docs: [withFiles()] });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_file"]');
+      const picker = page.document.querySelector("[data-editor]");
+      if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no editor picker");
+      picker.value = "zed";
+      picker.dispatchEvent(new page.window.Event("change", { bubbles: true }));
+
+      expect(link(page)?.getAttribute("href")).toBe("zed://file/code/my%20app/src/a.ts:42");
+      expect(page.window.localStorage.getItem("synapse.editor")).toBe("zed");
+    });
+
+    it("offers no link for a relative path without a workspace", async () => {
+      const doc = plan("mm_one");
+      const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
+      worked.files.push({ path: "a.ts", action: "modify", changes: [], timestamp: doc.updatedAt });
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_file"]');
+      expect(link(page)).toBeNull();
+    });
+  });
+
   it("walks the map with the arrow keys", async () => {
     const page = openViewer({ docs: [plan("mm_one")] });
     await page.settle();
@@ -787,6 +836,22 @@ describe("viewer page", () => {
       expect(page.document.querySelectorAll(".file-item").length).toBe(3);
       expect(page.document.querySelector("[data-toggle-auto]")?.hasAttribute("disabled")).toBe(true);
     });
+  });
+
+  it("lays the map out around the root when asked, and remembers it", async () => {
+    const doc = plan("mm_one");
+    addChild(doc, { type: "component", label: "API", id: "mm_one_api" });
+    const page = openViewer({ docs: [doc] });
+    await page.settle();
+    const x = (id: string) => Number(page.document.querySelector(`.node-group[data-node-id="${id}"] .node-rect`)?.getAttribute("x"));
+    expect(x("mm_one_api")).toBeGreaterThan(x("root"));
+
+    page.click("#layout-btn");
+    await page.settle();
+    expect(page.document.querySelector("#layout-btn")?.getAttribute("aria-pressed")).toBe("true");
+    expect(x("mm_one_api")).toBeLessThan(x("root"));
+    expect(x("mm_one_phase")).toBeGreaterThan(x("root"));
+    expect(page.window.localStorage.getItem("synapse.centered")).toBe("1");
   });
 
   describe("overview board", () => {

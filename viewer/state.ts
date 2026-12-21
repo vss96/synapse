@@ -3,6 +3,7 @@
 import type { ChangeKind } from "../src/model/kinds.js";
 import type { MindmapDocument, MindmapListItem, MindmapNode, NodeId, UnreadableMindmap } from "../src/model/schema.js";
 import { kindOf, nodeChanges } from "./display.js";
+import type { Editor } from "./editor-link.js";
 import { ROOT, type ViewMode } from "./layout.js";
 import { matchesQuery } from "./search.js";
 import { seeNode, unseenNodes } from "./seen.js";
@@ -45,6 +46,10 @@ export interface ViewerState {
   showFileEvents: boolean;
   /** Branches folded on the canvas in this session. */
   collapsed: Set<string>;
+  /** The code editor that file links open in. */
+  editor: Editor;
+  /** The map is laid out with the root in the middle, branches growing to both sides. */
+  centered: boolean;
   /** The overview board of every session is showing instead of the open session's map. */
   overview: boolean;
 }
@@ -73,6 +78,8 @@ export const state: ViewerState = {
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),
+  editor: "vscode",
+  centered: false,
   overview: isOverviewHash(location.hash),
 };
 

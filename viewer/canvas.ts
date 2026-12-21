@@ -17,6 +17,7 @@ import {
 } from "./camera.js";
 import { expandTo } from "./collapse.js";
 import { byId, query } from "./dom.js";
+import { remember, remembered } from "./panels.js";
 import { ROOT, ancestors, latestActiveTask, type ViewMode } from "./layout.js";
 import { isHighlighted, nodeById, render, selectNode, state } from "./state.js";
 
@@ -104,8 +105,9 @@ function focusActive() {
   const id = activeNodeId(state.currentDoc);
   const box = nodeBoxes.get(id);
   const view = viewSize();
-  // With no active task, keep the root at the left edge so its branches fill the view.
-  if (box) camera = centerCamera(id === ROOT ? box.x - 40 + view.w / 2 : box.x + box.w / 2, box.y + box.h / 2, view);
+  // With no active task, keep the root at the left edge so its branches fill the view; centered, they grow both ways.
+  const atLeftEdge = id === ROOT && !state.centered;
+  if (box) camera = centerCamera(atLeftEdge ? box.x - 40 + view.w / 2 : box.x + box.w / 2, box.y + box.h / 2, view);
   applyTransform();
 }
 
@@ -145,6 +147,24 @@ function zoomFromCenter(factor: number) {
   camera = zoomAt(camera, factor, w / 2, h / 2);
   applyTransform();
 }
+
+const CENTERED_KEY = "synapse.centered";
+const layoutBtn = byId("layout-btn");
+state.centered = remembered(CENTERED_KEY) === "1";
+
+function updateLayoutButton() {
+  layoutBtn.setAttribute("aria-pressed", String(state.centered));
+  layoutBtn.title = state.centered ? "Grow every branch to the right of the root" : "Put the root in the middle, with branches on both sides";
+}
+updateLayoutButton();
+
+layoutBtn.onclick = () => {
+  state.centered = !state.centered;
+  remember(CENTERED_KEY, state.centered);
+  updateLayoutButton();
+  requestFreshView();
+  render();
+};
 
 byId("zoom-in").onclick = () => zoomFromCenter(1.2);
 byId("zoom-out").onclick = () => zoomFromCenter(1 / 1.2);
