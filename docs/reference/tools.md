@@ -1,6 +1,6 @@
 # MCP Tools
 
-The Synapse server provides 15 tools. Agents normally only need the first five. The rest are for inspecting and editing mindmaps.
+The Synapse server provides 16 tools. Agents normally only need the first five. The rest are for inspecting and editing mindmaps.
 
 | Tool | Purpose |
 |---|---|
@@ -8,6 +8,7 @@ The Synapse server provides 15 tools. Agents normally only need the first five. 
 | [`map_architecture`](#map-architecture) | Record the mental model / HLD in one call |
 | [`log_file_touch`](#log-file-touch) | Attach a file and its symbol-level changes |
 | [`update_plan_status`](#update-plan-status) | Move a task forward and start the next one |
+| [`wait_for_answer`](#wait-for-answer) | Ask the user a question and wait for the answer |
 | [`sync_git_status`](#sync-git-status) | Attach all uncommitted git changes |
 | [`link_nodes`](#link-nodes) | Draw a labeled arrow between two nodes |
 | [`unlink_nodes`](#unlink-nodes) | Remove links between two nodes |
@@ -146,6 +147,26 @@ Update the status of a plan/task node and, optionally, start the next task in th
 | `status` | string | ✓ | `planned`, `in_progress`, `completed`, or `blocked` |
 | `notes` | string | | Status note or completion summary (replaces the node's notes) |
 | `nextNodeId` | string | | Node to mark `in_progress` |
+
+## `wait_for_answer`
+
+Ask the user a question the agent can't continue without, and wait for them to answer it in the [viewer](../guide/viewer#answering-a-waiting-agent). Setting a task to `blocked` with `update_plan_status` replies with a hint to use it.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `mindmapId` | string | ✓ | Mindmap ID |
+| `nodeId` | string | ✓ | The task node that needs the answer |
+| `question` | string | ✓ | The question for the user, up to 4000 characters |
+
+The call marks the task `blocked` with the question as its notes, then waits. When the user sends an answer, the call returns it as `answer`, sets the task to `in_progress` and records it in the activity log.
+
+A call doesn't wait for ever, because clients cut long calls off. It waits 50 seconds, or 25 minutes for a client that names itself `claude-code`, and sends a progress notification every 20 seconds if the client asked for progress. When it ends without an answer it returns a normal result with `answered: false`, telling the agent to call again with the same arguments, and after about 30 minutes in all to end its turn and ask in chat.
+
+- Calling again with the same `question` carries on waiting for it. The question stays open for 20 seconds after a call, so an answer sent in between isn't lost.
+- An answer that reaches Synapse but not the agent, because the call was cancelled or ran out first, is kept. A later call with the same question returns it, as long as the task is still blocked on that question.
+- The wait ends if the task is unblocked or removed, or the mindmap deleted. If the MCP server is killed, the viewer notices within a second.
+
+Returns: `mindmapId`, `nodeId`, `answered`, `summary`, and `answer` when there is one.
 
 ## `sync_git_status`
 

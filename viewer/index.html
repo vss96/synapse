@@ -943,12 +943,13 @@
 
   .type-tag { border: 1px solid color-mix(in srgb, var(--c) 35%, var(--panel)); }
 
-  /* Answering a blocked task. The box grows with the answer where the browser can, because a size
+  /* Answering a waiting agent. The box grows with the answer where the browser can, because a size
      you drag it to would be lost on the next live update. */
   .reply-box { margin-bottom: 8px; }
   .reply-box > .reply-label { display: block; margin-top: 16px; }
   .reply-note { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
   .reply-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .reply-text[readonly] { color: var(--muted); background: var(--panel-2); }
   .reply-text {
     display: block;
     width: 100%;

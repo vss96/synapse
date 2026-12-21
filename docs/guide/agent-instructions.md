@@ -15,6 +15,7 @@ Whenever you work on a multi-step coding task or explore a codebase:
 2. MAP CODE MENTAL MODEL (HLD): Use `map_architecture` (and `link_nodes`) to visually map how you understand the code—create `component`, `data_flow`, `hypothesis`, `decision`, and `risk` nodes and connect them with labeled flow links (e.g., "calls", "streams SSE to", "mutates", "depends on").
 3. TRACK CODE: As you inspect or edit files, call `log_file_touch` with `path`, `action` ("read", "create", "modify", "delete", "rename" + `previousPath`), optional `lines` (e.g. "20-85"), a brief `summary`, and `changes` describing each symbol-level edit: `{ kind: "add" | "modify" | "fix" | "refactor" | "rename" | "remove" | "test", symbol, previousSymbol?, detail? }` — e.g. a bug fix might log `fix validateToken`, `add isExpired`, `rename checkAuth → requireAuth`, `test "rejects expired tokens"`.
 4. UPDATE PROGRESS: When finishing a step and moving to the next, call `update_plan_status` with `nodeId`, `status: "completed"`, and `nextNodeId` set to the next step's ID.
+5. ASK WHEN BLOCKED: If you can't continue without an answer only the user can give, call `wait_for_answer` with the task's `nodeId` and your `question`; they answer in the Synapse viewer. Call it again while it says there's no answer yet, and after about 30 minutes in total end your turn and tell them in chat what you're waiting for. Don't use it for anything you can decide or find out yourself.
 ```
 
 ### The `track-coding-plan` prompt
@@ -40,12 +41,13 @@ Always keep the user's Synapse mindmap updated as you work on coding tasks:
 2. **Touching code**: Whenever you inspect or edit files, call `log_file_touch` (`mindmapId`, `path`, `action`: `"read"|"create"|"modify"|"delete"|"rename"` (+ `previousPath`), `lines`, `summary`, and `changes`: `[{ kind: "add"|"modify"|"fix"|"refactor"|"rename"|"remove"|"test", symbol, previousSymbol?, detail? }]`) — or call `sync_git_status` after edits to sync from git.
 3. **Step transitions**: When finishing a step, call `update_plan_status` (`mindmapId`, `nodeId`, `status: "completed"`, `nextNodeId`) to complete the current step and mark the next step `"in_progress"`.
 4. **New sub-tasks**: If the plan changes, add nodes with `add_node`.
+5. **Questions for the user**: if you can't continue without an answer only the user can give, call `wait_for_answer` (`mindmapId`, `nodeId`, `question`); they answer in the Synapse viewer. While it returns no answer, don't assume one: call it again with the same arguments, and after about 30 minutes in total end your turn and ask in chat. Don't use it for anything you can decide or find out yourself.
 ```
 
 The same snippet is kept in the repository as [`AGENT_INSTRUCTIONS.md`](https://github.com/vss96/synapse/blob/main/AGENT_INSTRUCTIONS.md). If you also want the agent to draw its mental model, add a line like this:
 
 ```markdown
-5. **Mental model**: When you explore unfamiliar code, call `map_architecture` with `component`, `data_flow`, `decision`, `hypothesis`, and `risk` nodes and labeled `links` between them.
+6. **Mental model**: When you explore unfamiliar code, call `map_architecture` with `component`, `data_flow`, `decision`, `hypothesis`, and `risk` nodes and labeled `links` between them.
 ```
 
 ### As a skill
@@ -58,4 +60,4 @@ For agents that support skills, the repository includes a ready-made one at [`.a
 - **Use `notes` for reasoning.** The Inspector shows them under "Agent Thinking / Notes". That's where hypotheses, trade-offs, and reasons for a status go.
 - **Log one `changes` entry per symbol.** `fix validateToken` plus `test "rejects expired tokens"` tells the reviewer much more than "modified auth.ts".
 - **Attach files to concepts too.** Passing `files` to a `map_architecture` node links a component to the code that implements it, and the viewer highlights it alongside the tasks.
-- **Mark blocked steps.** Use `status: "blocked"` with a note explaining why, so a person can unblock it.
+- **Mark blocked steps.** Use `status: "blocked"` with a note explaining why, so a person can unblock it. When only they can, use `wait_for_answer` instead, so they can answer from the viewer.

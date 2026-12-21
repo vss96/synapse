@@ -66,6 +66,7 @@ Sessions are grouped by repository. Hover over a finished session and click **Ar
 | `link_nodes` | Create a directed conceptual or data/control-flow arrow between two nodes (`solid`, `dashed`, or `animated`) |
 | `unlink_nodes` | Remove links by `linkId`, or by `from` + `to` + optional `label` |
 | `update_plan_status` | Mark a task node `planned`, `in_progress`, `completed`, or `blocked`, and optionally start `nextNodeId` |
+| `wait_for_answer` | Ask the user a question and wait for them to answer it in the viewer |
 | `log_file_touch` | Attach a touched file (`path`, `action` incl. `rename` + `previousPath`, `lines`, `summary`) and symbol-level `changes` (`add`, `modify`, `fix`, `refactor`, `rename`, `remove`, `test`) to the active task or component node |
 | `sync_git_status` | Inspect `git status` & `git diff` in the workspace and auto-attach changed files (including staged renames) to the mindmap |
 | `get_plan_summary` | Render a Markdown dashboard of task progress (%), HLD concept count, and all touched files |

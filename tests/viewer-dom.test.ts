@@ -47,6 +47,8 @@ const GLOBALS = [
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
 
+const AnswerBody = z.object({ mindmapId: z.string(), nodeId: z.string(), questionId: z.string(), answer: z.string() });
+
 const windows: Window[] = [];
 
 afterEach(async () => {
@@ -89,6 +91,8 @@ function openViewer({ docs, items, unreadable = [], hash = "", notifications }: 
     docs,
     requests,
     archived: archivedCalls,
+    answers: [] as z.infer<typeof AnswerBody>[],
+    refuseAnswer: "",
     /** Sessions the server refuses to archive. */
     refuseArchive: new Set<string>(),
     hold: (url: string) => gates.set(url, new Promise((resolve) => held.set(url, resolve))),
@@ -109,6 +113,10 @@ function openViewer({ docs, items, unreadable = [], hash = "", notifications }: 
     if (method === "DELETE") {
       server.items = server.items.filter((s) => url !== `/api/mindmaps/${s.id}`);
       return json({ deleted: true });
+    }
+    if (url === "/api/answer") {
+      server.answers.push(AnswerBody.parse(JSON.parse(init?.body ?? "{}")));
+      return server.refuseAnswer ? json({ error: server.refuseAnswer }, 409) : json({ sent: true });
     }
     if (url === "/api/archive") {
       const { mindmapId, archived } = ArchiveBody.parse(JSON.parse(init?.body ?? "{}"));
@@ -739,7 +747,7 @@ describe("viewer page", () => {
     });
   });
 
-  describe("answering a blocked task", () => {
+  describe("answering a waiting agent", () => {
     function blockedPlan(id: string) {
       const doc = plan(id);
       const task = doc.nodes[NodeId.parse(`${id}_first`)];
@@ -749,11 +757,17 @@ describe("viewer page", () => {
       return { doc, task };
     }
 
-    async function openTask(docs: MindmapDocument[]) {
+    /** The first task of mm_one open in the Inspector, with an agent waiting on it unless `waiting` is false. */
+    async function openTask(docs: MindmapDocument[], { waiting = true } = {}) {
       const page = openViewer({ docs });
-      const copied: string[] = [];
-      Object.defineProperty(page.window.navigator, "clipboard", { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true });
       await page.settle();
+      /** What the server says about one session's questions. */
+      const tell = async (questions: Record<string, { id: string; state: string; previous?: string }>, id = "mm_one") => {
+        page.emit({ type: "questions", id, questions });
+        await page.settle();
+      };
+      const ask = (state = "open", question = "q_1", previous?: string) => tell({ mm_one_first: { id: question, state, previous } });
+      if (waiting) await ask();
       page.click('.node-group[data-node-id="mm_one_first"]');
       const box = () => {
         const el = page.document.querySelector("#reply-text");
@@ -766,134 +780,141 @@ describe("viewer page", () => {
         el.value = value;
         el.dispatchEvent(new page.window.Event("input", { bubbles: true }));
       };
-      const button = () => page.document.querySelector("[data-copy-reply]");
+      const button = () => page.document.querySelector("[data-send-answer]");
+      const note = () => page.document.querySelector(".reply-note")?.textContent ?? "";
+      const send = async () => {
+        page.click("[data-send-answer]");
+        await page.settle();
+      };
       /** A live update to the open session. */
       const update = async (doc: MindmapDocument) => {
         page.server.docs = page.server.docs.map((d) => (d.id === doc.id ? doc : d));
         page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc, { updatedAt: Timestamp.parse(new Date(Date.now() + 1000).toISOString()) }) });
         await page.settle();
       };
-      return { page, box, type, button, update, copied };
+      return { page, box, type, button, note, send, tell, ask, update };
     }
 
-    it("copies a message with the answer, once there is one", async () => {
-      const { page, type, button, copied } = await openTask([blockedPlan("mm_one").doc]);
-      expect(button()?.hasAttribute("disabled")).toBe(true);
-      type("   ");
-      expect(button()?.hasAttribute("disabled")).toBe(true);
-      type("The staging one");
-      expect(button()?.hasAttribute("disabled")).toBe(false);
-      page.click("[data-copy-reply]");
-      await page.settle();
-      expect(copied[0]).toContain("> Which key?");
-      expect(copied[0]).toContain("The staging one");
-      expect(copied[0]).toContain('nodeId "mm_one_first" and status "in_progress"');
-      expect(page.document.querySelector(".toast")?.textContent).toContain("Copied your reply");
-    });
+    /** Presses a key wherever the focus is. */
+    const pressFocused = (page: ReturnType<typeof openViewer>, key: string, init: { metaKey?: boolean; ctrlKey?: boolean } = {}) =>
+      page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+    const overviewOpen = (page: ReturnType<typeof openViewer>) => page.document.body.classList.contains("overview-open");
 
-    it("has no box on a task that isn't blocked", async () => {
-      const { page, box } = await openTask([blockedPlan("mm_one").doc]);
-      page.click('.node-group[data-node-id="mm_one_second"]');
+    it("has a box only while an agent is waiting", async () => {
+      const { box, ask, tell } = await openTask([blockedPlan("mm_one").doc], { waiting: false });
+      expect(box()).toBeNull();
+      await ask();
+      expect(box()).not.toBeNull();
+      await tell({});
       expect(box()).toBeNull();
     });
 
-    it("has no box in a file opened from disk, which no agent is waiting on", async () => {
-      const { page, box } = await openTask([blockedPlan("mm_one").doc]);
-      expect(box()).not.toBeNull();
+    it("has none for a blocked task nobody is waiting on, or in a file opened from disk", async () => {
+      const { page, box, tell } = await openTask([blockedPlan("mm_one").doc]);
       const file = new page.window.File([JSON.stringify(blockedPlan("mm_disk").doc)], "disk.json");
       const input = page.document.querySelector("#file-upload");
       Object.defineProperty(input, "files", { value: [file], configurable: true });
       input?.dispatchEvent(new page.window.Event("change"));
       await page.settle();
+      await tell({ mm_disk_first: { id: "q_9", state: "open" } }, "mm_disk");
       page.click('.node-group[data-node-id="mm_disk_first"]');
       expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toContain("Which key?");
       expect(box()).toBeNull();
     });
 
-    it("keeps the text, focus and caret through a live update", async () => {
-      const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, update } = await openTask([doc]);
-      type("Line one\nLine two");
-      box()?.setSelectionRange(2, 4);
-      const before = box();
-      task.notes = "Which key, and for which region?";
-      await update(doc);
-      expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toContain("region");
-      expect(box() === before).toBe(true);
-      expect(box()?.value).toBe("Line one\nLine two");
-      expect(page.document.activeElement === box()).toBe(true);
-      expect([box()?.selectionStart, box()?.selectionEnd]).toEqual([2, 4]);
+    it("sends the answer once, and says delivered only when the server does", async () => {
+      const { page, box, type, button, note, send, ask } = await openTask([blockedPlan("mm_one").doc]);
+      expect(button()?.textContent).toBe("Send");
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+      type("  \n ");
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+      type("Staging,\nплюс ключ 🔑");
+      page.click("[data-send-answer]");
+      await send();
+      expect(page.server.answers).toEqual([{ mindmapId: "mm_one", nodeId: "mm_one_first", questionId: "q_1", answer: "Staging,\nплюс ключ 🔑" }]);
+      expect(note()).toContain("Waiting for the agent to collect it");
+      expect(box()?.hasAttribute("readonly")).toBe(true);
+      await ask("sent");
+      expect(note()).not.toContain("Delivered");
+      await ask("delivered");
+      expect(note()).toBe("Delivered to the agent.");
+      expect(button()).toBeNull();
+      page.click('.node-group[data-node-id="mm_one_second"]');
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      expect(box()).toBeNull();
     });
 
-    /** Presses a key wherever the focus is. */
-    const pressFocused = (page: ReturnType<typeof openViewer>, key: string) =>
-      page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key, bubbles: true }));
-    const overviewOpen = (page: ReturnType<typeof openViewer>) => page.document.body.classList.contains("overview-open");
-    const note = (page: ReturnType<typeof openViewer>) => page.document.querySelector(".reply-note")?.textContent ?? "";
+    it("sends with ⌘↵ or Ctrl+Enter, and not with Enter alone", async () => {
+      for (const key of [{ metaKey: true }, { ctrlKey: true }]) {
+        const { page, type } = await openTask([blockedPlan("mm_one").doc]);
+        type("yes");
+        pressFocused(page, "Enter");
+        await page.settle();
+        expect(page.server.answers).toEqual([]);
+        pressFocused(page, "Enter", key);
+        pressFocused(page, "Enter", key);
+        await page.settle();
+        expect(page.server.answers.length).toBe(1);
+      }
+    });
 
-    it("keeps the box and button on the page through redraws, while an input method composes too", async () => {
+    it("says why when the server refuses it", async () => {
+      const { page, type, note, send } = await openTask([blockedPlan("mm_one").doc]);
+      page.server.refuseAnswer = "No agent is waiting for that answer any more";
+      type("yes");
+      await send();
+      expect(note()).toBe("Not sent: No agent is waiting for that answer any more.");
+    });
+
+    it("says plainly when the agent stopped waiting before collecting, and keeps the text", async () => {
+      const { box, type, note, send, ask } = await openTask([blockedPlan("mm_one").doc]);
+      type("Use staging");
+      await send();
+      await ask("missed");
+      expect(note()).toContain("did not reach the agent");
+      expect(note()).not.toContain("Delivered");
+      expect(box()?.value).toBe("Use staging");
+      await ask("open", "q_2");
+      expect(note()).toContain("did not reach the agent");
+      expect(box()?.hasAttribute("readonly")).toBe(false);
+    });
+
+    it("doesn't offer to send what another page already answered", async () => {
+      const { type, button, note, ask } = await openTask([blockedPlan("mm_one").doc]);
+      type("Mine");
+      await ask("sent");
+      expect(note()).toContain("already been sent");
+      expect(button()).toBeNull();
+    });
+
+    it("keeps the box, button and typing through redraws and the agent giving up", async () => {
       const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, button, update } = await openTask([doc]);
-      type("に");
-      const [before, copy] = [box(), button()];
+      const { page, box, type, button, note, tell, update } = await openTask([doc]);
+      type("yes, but d");
+      box()?.setSelectionRange(2, 4);
+      const [before, send] = [box(), button()];
       before?.dispatchEvent(new page.window.Event("compositionstart", { bubbles: true }));
       task.notes = "Changed";
       await update(doc);
       expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toBe("Changed");
       expect(box() === before).toBe(true);
-      expect(button() === copy).toBe(true);
-      expect(button()?.hasAttribute("disabled")).toBe(false);
-      expect(page.document.querySelectorAll(".reply-box").length).toBe(1);
-    });
-
-    it("stays when the agent moves the task on while you're typing", async () => {
-      const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, update, button, copied } = await openTask([doc]);
-      type("yes, but d");
-      const before = box();
+      expect(button() === send).toBe(true);
+      expect([box()?.selectionStart, box()?.selectionEnd]).toEqual([2, 4]);
       task.status = "in_progress";
       await update(doc);
+      await tell({});
       expect(box() === before).toBe(true);
       expect(page.document.activeElement === before).toBe(true);
-      expect(note(page)).toContain("no longer blocked");
+      expect(note()).toContain("can't be sent");
       pressFocused(page, "o");
       expect(overviewOpen(page)).toBe(false);
-      // Even emptied, it isn't taken from under your fingers.
-      type("");
-      await update(doc);
-      expect(box() === before).toBe(true);
-      expect(button()?.hasAttribute("disabled")).toBe(true);
-      type("Too late?");
-      page.click("[data-copy-reply]");
-      await page.settle();
-      expect(copied[0]).toContain("it is in_progress");
-    });
-
-    it("holds an answer for a finished task until you discard it", async () => {
-      const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, update } = await openTask([doc]);
-      type("Use staging");
-      box()?.blur();
-      task.status = "completed";
-      await update(doc);
-      page.click('.node-group[data-node-id="mm_one_second"]');
-      page.click('.node-group[data-node-id="mm_one_first"]');
-      expect(box()?.value).toBe("Use staging");
       page.click("[data-discard-reply]");
-      expect(box()).toBeNull();
-    });
-
-    it("drops an empty box once you've left it", async () => {
-      const { doc, task } = blockedPlan("mm_one");
-      const { box, update } = await openTask([doc]);
-      task.status = "in_progress";
-      await update(doc);
       expect(box()).toBeNull();
     });
 
     it("keeps taking your keys when the task is removed as you type", async () => {
       const { doc, task } = blockedPlan("mm_one");
-      const { page, box, type, update, button } = await openTask([doc]);
+      const { page, box, type, update, button, note } = await openTask([doc]);
       type("yes, but d");
       const before = box();
       Reflect.deleteProperty(doc.nodes, task.id);
@@ -903,12 +924,11 @@ describe("viewer page", () => {
       expect(box() === before).toBe(true);
       expect(page.document.activeElement === before).toBe(true);
       expect(box()?.value).toBe("yes, but d");
-      expect(note(page)).toContain("removed");
+      expect(note()).toContain("removed");
       expect(button()).toBeNull();
       pressFocused(page, "o");
       expect(overviewOpen(page)).toBe(false);
       page.click('.node-group[data-node-id="mm_one_second"]');
-      // Picking another card with the box still focused: it goes once you're out of it.
       box()?.blur();
       page.click('.node-group[data-node-id="mm_one_phase"]');
       expect(box()).toBeNull();
@@ -936,12 +956,9 @@ describe("viewer page", () => {
       // Both sessions use the same node ids, as copies of one plan would.
       const { doc } = blockedPlan("mm_one");
       const other = { ...structuredClone(doc), id: blockedPlan("mm_two").doc.id, title: "Session mm_two" };
-      const second = doc.nodes[NodeId.parse("mm_one_second")];
-      if (second?.type === "task") second.status = "blocked";
-      const { page, box, type } = await openTask([doc, other]);
+      const { page, box, type, tell } = await openTask([doc, other]);
+      await tell({ mm_one_first: { id: "q_2", state: "open" } }, "mm_two");
       type("For the first");
-      page.click('.node-group[data-node-id="mm_one_second"]');
-      expect(box()?.value).toBe("");
       page.click('.session-item[data-session-id="mm_two"] .session-title-text');
       await page.settle();
       page.click('.node-group[data-node-id="mm_one_first"]');

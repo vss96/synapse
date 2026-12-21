@@ -21,6 +21,9 @@ export async function ensureDataDir(): Promise<string> {
 
 // MindmapId only admits [A-Za-z0-9_-], so the file name can't escape the data directory.
 const filePath = (id: MindmapId): string => path.join(getDataDir(), `${id}.json`);
+export const mindmapFile = filePath;
+/** Who is waiting for the user's answers on a mindmap (see questions.ts). Not `.json`, which would make it a mindmap. */
+export const questionsFile = (id: MindmapId): string => path.join(getDataDir(), `${id}.questions`);
 
 /** The most entries a mindmap's activity log holds; `MindmapDocument` refuses more. */
 const MAX_ACTIVITY = 100;
@@ -146,7 +149,7 @@ const MAX_LOCK_MS = 5 * 60_000;
 /** How long to wait for a lock before giving up, well inside what MCP clients allow a tool call. */
 const LOCK_WAIT_MS = 15_000;
 
-function isRunning(pid: number): boolean {
+export function isRunning(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -375,6 +378,7 @@ export async function remove(id: MindmapId): Promise<boolean> {
   return withLock(file, async () => {
     try {
       await unlink(file);
+      await unlink(questionsFile(id)).catch(() => {});
       return true;
     } catch (err) {
       if (errorCode(err) === "ENOENT") return false;

@@ -1,6 +1,6 @@
 /** The left-hand session list, and opening sessions. */
 
-import type { MindmapDocument, MindmapList, MindmapListItem } from "../src/model/schema.js";
+import type { MindmapDocument, MindmapList, MindmapListItem, QuestionViews } from "../src/model/schema.js";
 import { requestFreshView } from "./canvas.js";
 import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
@@ -21,9 +21,11 @@ export type ViewerEvent =
   | { type: "connected" }
   | { type: "mindmap_updated"; id: string; item: MindmapListItem }
   | { type: "mindmap_deleted"; id: string }
-  | { type: "mindmap_unreadable"; id: string; error: string };
+  | { type: "mindmap_unreadable"; id: string; error: string }
+  /** Who is waiting for your answers on one mindmap. */
+  | { type: "questions"; id: string; questions: QuestionViews };
 
-type SessionEvent = Exclude<ViewerEvent, { type: "connected" }>;
+type SessionEvent = Exclude<ViewerEvent, { type: "connected" | "questions" }>;
 
 /**
  * Leaving the open session: everything it showed has been seen. Not from the overview: the session

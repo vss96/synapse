@@ -167,6 +167,7 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
+| <kbd>⌘</kbd> <kbd>↵</kbd> or <kbd>Ctrl</kbd> <kbd>↵</kbd> | In the answer box | Send your answer to the waiting agent |
 | <kbd>Enter</kbd> | On a session title | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |
 | <kbd>⇧</kbd> <kbd>1</kbd> | Anywhere | Fit the whole map |
@@ -191,20 +192,36 @@ Click a node to inspect it. The Inspector shows:
 - The node's parents, as links up to the root.
 - The label, type, status, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
 - **Agent Thinking / Notes**: the node's `notes`.
-- **Your answer**, on a blocked task. See [Answering a blocked agent](#answering-a-blocked-agent).
+- **Your answer**, on a task whose agent is waiting for one. See [Answering a waiting agent](#answering-a-waiting-agent).
 - **Child Nodes**: the nodes directly below it, with an icon for each task's status (**○** planned, **◐** in progress, **✔** completed, **✖** blocked), plus the progress and changes of the whole branch. Click one to jump to it.
 - **Concept & Data Flow Links**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
 - **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
 
 Selecting another node clears a file highlight.
 
-### Answering a blocked agent
+### Answering a waiting agent
 
-The viewer can't send messages to an agent, but it writes one for you. Click the blocked task, type under **Your answer**, click **Copy reply**, and paste the message to the agent. It names the session and its mindmap ID, the task and its node ID, quotes the task's notes, gives your answer, and asks the agent to set the task back to **in progress** with [`update_plan_status`](../reference/tools) and carry on.
+When an agent needs something only you can tell it, it asks with [`wait_for_answer`](../reference/tools#wait-for-answer). The task turns **blocked**, with the question in its notes, and the session shows up wherever blocked sessions do, including notifications. Click the task, type under **Your answer**, and click **Send** or press <kbd>⌘</kbd><kbd>↵</kbd> (<kbd>Ctrl</kbd><kbd>Enter</kbd>). The agent gets exactly what you typed, as your answer, and carries on.
 
-What you type is kept for that task while the page is open, through live updates and while you look at other cards and sessions. It isn't saved, so reloading the page clears it. The task stays blocked until the agent changes it.
+The box is there only while an agent is waiting. A task that is blocked with nobody waiting on it has its notes and no box: tell that agent in chat.
 
-If the agent moves the task on while you're typing, or after you've written an answer, the box stays and says the task is no longer blocked. **Copy reply** then tells the agent the task's current status instead of asking it to set it to in progress. Click **Discard answer** to remove the box. An empty box goes at the next update after you leave it. If the task is removed, or its session deleted, while you're answering, the box stays on screen so you can copy your text, until you discard it or pick another card or session. A file opened from disk has no answer box. Keyboard shortcuts, including <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd>, are off while you type there.
+Under the box, the viewer says what happened to your answer:
+
+| Message | Meaning |
+|---|---|
+| Sent. Waiting for the agent to collect it. | Synapse has stored it. The agent doesn't have it yet |
+| Delivered to the agent. | The agent's waiting call returned it |
+| Your answer did not reach the agent | The agent stopped waiting first. If it asks the same question again, it gets this answer |
+| An answer to this question has already been sent. | Sent from another page. Only one answer is taken |
+
+Limits:
+
+- Most agents wait under a minute at a time and then have to ask again, so the box can disappear while an agent is busy elsewhere, and come back. What you've typed stays.
+- "Delivered" means the answer was the result of the agent's tool call. A client that had silently given up on the call, without telling Synapse, would lose it; the activity log still has it.
+- What you type is kept while the page is open. It isn't saved, so reloading the page clears it.
+- Once you've typed something, the box stays even when the agent stops waiting, so you don't lose it. **Discard answer** removes it. If the task is removed or its session deleted while you're typing, the box stays until you discard it or pick another card or session.
+- A file opened from disk has no answer box.
+- Keyboard shortcuts, including <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd>, are off while you type there.
 
 ## Changes tab
 
@@ -261,4 +278,4 @@ The viewer is for local use only:
 
 - It binds to `127.0.0.1`, so other machines can't connect to it.
 - It answers only requests addressed to `localhost`, `127.0.0.1`, or `[::1]` on its own port, and returns `403` for any other `Host`. This blocks DNS-rebinding attacks.
-- Its write actions, **Sync Git**, **Archive**/**Restore** and **Delete**, are only accepted from the viewer's own origin, so other websites can't trigger them.
+- Its write actions, **Sync Git**, **Archive**/**Restore**, **Delete** and **Send**, are only accepted from the viewer's own origin, so other websites can't trigger them. This matters most for **Send**: an agent takes what arrives that way as your instruction. Anything running on your computer under your account can still reach the viewer and the data directory.

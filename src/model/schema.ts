@@ -211,6 +211,45 @@ export const MindmapDocument = z
   .superRefine(checkTree);
 export type MindmapDocument = z.infer<typeof MindmapDocument>;
 
+/* ------------------------------------------------------------------ */
+/*  Questions for the user                                             */
+/* ------------------------------------------------------------------ */
+
+/** The longest question a tool takes, and the longest answer the viewer sends back. */
+export const MAX_QUESTION_LENGTH = 4000;
+export const MAX_ANSWER_LENGTH = 10_000;
+
+export const QuestionId = idString.brand<"QuestionId">();
+export type QuestionId = z.infer<typeof QuestionId>;
+export const newQuestionId = (): QuestionId => QuestionId.parse(`q_${nanoid(10)}`);
+
+/** A question an agent is waiting on, kept beside its mindmap while it's asked (see questions.ts). */
+export const Question = z.object({
+  id: QuestionId,
+  text: Text,
+  /** The MCP server waiting, while one of its tool calls is, and which call asked last. */
+  pid: z.number().int().optional(),
+  call: z.string(),
+  /** When nobody is waiting any more, unless another call extends it. */
+  until: Timestamp,
+  /** Sent by the viewer, and not necessarily collected yet. */
+  answer: z.string().max(MAX_ANSWER_LENGTH).optional(),
+  /** Set when a tool call returned the answer to the agent. */
+  deliveredAt: Timestamp.optional(),
+  /** The task's last question whose answer was delivered, so a page that missed that can still tell. */
+  previous: QuestionId.optional(),
+});
+export type Question = z.infer<typeof Question>;
+
+export const Questions = z.record(NodeId, Question);
+export type Questions = z.infer<typeof Questions>;
+
+/** Where a question stands. "missed": the wait ended without an answer reaching the agent. */
+export type QuestionState = "open" | "sent" | "delivered" | "missed";
+
+/** What the viewer's pages are told about a question, by node ID. */
+export type QuestionViews = Record<string, { id: string; state: QuestionState; previous?: string }>;
+
 /** Summary of a stored mindmap, as listed by the store and the viewer's session list. */
 export interface MindmapListItem {
   id: MindmapId;

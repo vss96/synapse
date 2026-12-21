@@ -21,6 +21,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: [["⇧", "1"]], where: "Anywhere", what: "Fit the whole map" },
   { keys: [["⇧", "2"]], where: "Anywhere", what: "Zoom to the selected card and its branch" },
   { keys: [["Esc"]], where: "Anywhere", what: "Close the session drawer, or clear a file or change-kind highlight" },
+  { keys: [["⌘", "↵"], ["Ctrl", "↵"]], where: "In the answer box", what: "Send your answer to the waiting agent" },
   { keys: [["Enter"]], where: "On a session title", what: "Open that session" },
   { keys: [["←"], ["→"]], where: "On a card", what: "Go to its parent, or to its first child" },
   { keys: [["↑"], ["↓"]], where: "On a card", what: "Go to the previous or next sibling" },

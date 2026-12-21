@@ -1,6 +1,7 @@
 import path from "node:path";
 import { z } from "zod";
 import * as store from "./store.js";
+import { NotATaskError, waitForAnswer, type WaitContext } from "./questions.js";
 import { RENDER_FORMATS, render } from "./renderer.js";
 import { ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
 import { aggregateFiles } from "./model/file-stats.js";
@@ -10,6 +11,7 @@ import { attachChild, createChild, reparent, retype } from "./model/node.js";
 import {
   CodeChange,
   LinkId,
+  MAX_QUESTION_LENGTH,
   MindmapId,
   NodeId,
   ROOT_ID,
@@ -42,7 +44,7 @@ export interface ToolDefinition {
   description: string;
   inputSchema: z.ZodObject;
   /** Parses `args` with `inputSchema`, runs the tool and formats the result. */
-  handler: (args: unknown) => Promise<ToolResult>;
+  handler: (args: unknown, context?: WaitContext) => Promise<ToolResult>;
 }
 
 const text = (value: string, isError = false): ToolResult => ({ content: [{ type: "text", text: value }], ...(isError ? { isError } : {}) });
@@ -51,17 +53,17 @@ function defineTool<S extends z.ZodObject>(def: {
   name: string;
   description: string;
   inputSchema: S;
-  run: (input: z.infer<S>) => Promise<string | MindmapDocument | Ack>;
+  run: (input: z.infer<S>, context: WaitContext) => Promise<string | MindmapDocument | Ack>;
 }): ToolDefinition {
   return {
     name: def.name,
     description: def.description,
     inputSchema: def.inputSchema,
-    handler: async (args) => {
+    handler: async (args, context = {}) => {
       const input = def.inputSchema.safeParse(args ?? {});
       if (!input.success) return text(`Invalid input for ${def.name}:\n${z.prettifyError(input.error)}`, true);
       try {
-        const result = await def.run(input.data);
+        const result = await def.run(input.data, context);
         return text(typeof result === "string" ? result : JSON.stringify(result, null, 2));
       } catch (err) {
         if (err instanceof ToolError || err instanceof store.UnreadableMindmapError) return text(err.message, true);
@@ -551,8 +553,51 @@ const updatePlanStatus = defineTool({
         store.recordActivity(doc, `Started task "${next.label}"`, { nodeId: next.id, status: "in_progress" });
       }
       const summary = `Task "${node.label}" marked ${input.status}${next ? `; started "${next.label}"` : ""}`;
-      return { mindmapId: doc.id, summary, node: ref(node), ...(next ? { next: ref(next) } : {}) };
+      const hint =
+        input.status === "blocked"
+          ? "If only the user can unblock this, call wait_for_answer with your question: they can answer it in the Synapse viewer."
+          : undefined;
+      return { mindmapId: doc.id, summary, node: ref(node), ...(next ? { next: ref(next) } : {}), ...(hint ? { hint } : {}) };
     }),
+});
+
+const NO_ANSWER_YET =
+  "No answer yet. The question is still open: don't assume an answer, and don't ask it again another way. Do any work that doesn't depend on it, then call wait_for_answer again with the same mindmapId, nodeId and question; do that soon, because the user can only answer while you're waiting. After about 30 minutes in total, end your turn and tell the user in chat what you're waiting for.";
+
+const waitForAnswerTool = defineTool({
+  name: "wait_for_answer",
+  description:
+    "Ask the user a question you can't continue without, and wait for them to answer it in the Synapse viewer. Marks the task blocked with the question as its notes and returns the answer, putting the task back in_progress. A call can return without an answer: call it again with the same arguments, and after about 30 minutes in total ask in chat instead. Only for questions the user must answer.",
+  inputSchema: z.object({
+    mindmapId,
+    nodeId: NodeId.describe("The task node that is waiting for the answer"),
+    question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH).describe("The question, written for the user, with what they need to decide it"),
+  }),
+  async run({ mindmapId: id, nodeId, question }, context) {
+    let workspacePath: string | undefined;
+    const doc = await loadMindmap(id);
+    if (collectsWorkspaceChanges(doc)) workspacePath = doc.workspacePath;
+    ensureWorkspaceWatcher(id, workspacePath);
+    let result;
+    try {
+      result = await waitForAnswer(id, nodeId, question, context);
+    } catch (err) {
+      if (err instanceof NotATaskError) throw new ToolError(err.message);
+      throw err;
+    }
+    if (!result) throw new ToolError(`Mindmap "${id}" not found.`);
+    const reply = { mindmapId: id, nodeId, answered: result.outcome === "answered" };
+    switch (result.outcome) {
+      case "answered":
+        return { ...reply, summary: "The user answered in the Synapse viewer. The task is in_progress again.", answer: result.answer };
+      case "waiting":
+        return { ...reply, summary: NO_ANSWER_YET };
+      case "withdrawn":
+        return { ...reply, summary: "Stopped waiting: the task is no longer blocked, or was removed, or another call is waiting on it. Check the mindmap before going on." };
+      case "cancelled":
+        return { ...reply, summary: "The wait was cancelled." };
+    }
+  },
 });
 
 const logFileTouch = defineTool({
@@ -776,6 +821,7 @@ export const tools: ToolDefinition[] = [
   unlinkNodes,
   mapArchitecture,
   updatePlanStatus,
+  waitForAnswerTool,
   logFileTouch,
   syncGitStatus,
   getPlanSummary,
