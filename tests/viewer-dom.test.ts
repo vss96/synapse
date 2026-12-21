@@ -779,6 +779,14 @@ describe("viewer page", () => {
       expect(legendClosed()).toBe(!before);
     });
 
+    it("leaves the legend closed until it's opened when the window is too narrow for it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(page.window.innerWidth).toBeLessThanOrEqual(1600);
+      expect(page.document.body.classList.contains("legend-closed")).toBe(true);
+      expect(page.document.querySelector("#legend-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    });
+
     it("closes with Esc without clearing a highlight behind it", async () => {
       const doc = plan("mm_one");
       const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
@@ -1191,6 +1199,17 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
     });
 
+    it("counts a session's other blocked tasks, and says how long a working agent has been quiet", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const quietSince = Timestamp.parse(new Date(Date.now() - 45 * 60_000).toISOString());
+      const items = [listItem(one, { activeTask: "First", updatedAt: quietSince }), listItem(two, { blockedTasks: 3, blockedTask: "Second" })];
+      const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+      await page.settle();
+      expect(page.document.querySelector(".lane-blocked .agent-more")?.textContent).toBe("+2 more");
+      expect(page.document.querySelector(".lane-working .agent-stalled")?.textContent).toContain("Quiet for 45m");
+      expect(page.document.querySelectorAll(".agent-stalled").length).toBe(1);
+    });
+
     it("filters by repository and by what needs you, and remembers it", async () => {
       const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
       const items = [
@@ -1202,7 +1221,7 @@ describe("viewer page", () => {
       await page.settle();
       const shown = () => [...page.document.querySelectorAll(".agent-card")].map((el) => el.getAttribute("data-session-id")).sort();
       expect(shown()).toEqual(["mm_one", "mm_three", "mm_two"]);
-      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Needs me (1)");
+      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Blocked or unseen (1)");
 
       const picker = page.document.querySelector("[data-overview-repo]");
       if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no repository picker");

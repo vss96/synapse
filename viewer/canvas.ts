@@ -116,12 +116,21 @@ function fitView() {
   applyTransform();
 }
 
-/** Fit the whole map when it is readable that way, otherwise frame the way from the root to the active task. */
+/**
+ * Fit the whole map when it is readable that way. Otherwise frame the way from the root to the active
+ * task or, with none, as much of the map as is readable with the root in view.
+ */
 function initialView() {
   const doc = state.currentDoc;
   if (fitScale(sceneSize, viewSize()) >= READABLE_SCALE) return fitView();
   const active = doc && nodeById(doc, activeNodeId(doc));
-  if (!doc || !active || active.type === "root") return focusActive();
+  if (!doc || !active) return focusActive();
+  if (active.type === "root") {
+    const root = nodeBoxes.get(ROOT);
+    if (!root) return focusActive();
+    camera = pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize());
+    return applyTransform();
+  }
   camera = pathCamera([...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []), viewSize());
   applyTransform();
 }

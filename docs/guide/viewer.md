@@ -29,9 +29,9 @@ Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every sessio
 | **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
 | **Done** | With every task completed |
 
-Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. With several blocked tasks, the card shows the latest and counts the rest, for example **+1 more**. A session in the **Working** lane that hasn't changed for 30 minutes says how long, for example **⏸ Quiet for 45m**: its agent may be on a long step, or may have stopped. File edits that the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picks up count as changes too. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
 
-Above the lanes, **Repository** shows one repository's sessions, and **Needs me** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Needs me (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
+Above the lanes, **Repository** shows one repository's sessions, and **Blocked or unseen** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Blocked or unseen (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
 
 The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
 
@@ -107,7 +107,7 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **ⓘ**: show or hide the legend.
 - **?**: show the [keyboard shortcuts](#keyboard).
 
-When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
+When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
 
@@ -146,13 +146,13 @@ A file path or symbol matches every card that logged it, including the old names
 
 The viewer follows your system's light or dark setting.
 
-To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) at 1600 pixels wide and below, and the toolbar shows icons only at 1400 and below. If the header still doesn't fit, it wraps onto a second row. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The viewer remembers both. Clicking a card brings the side panel back.
+To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) at 1600 pixels wide and below, and the toolbar shows icons only at 1400 and below. If the header still doesn't fit, it wraps onto a second row. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The legend starts closed in windows 1600 pixels wide or narrower, where it would cover part of the map. The viewer remembers what you choose for both. Clicking a card brings the side panel back.
 
 Below 900 pixels wide, for example in a side pane next to your editor, the layout changes:
 
 - The Inspector, Changes, and Activity tabs move below the canvas.
 - **☰** opens the session list as a drawer over the canvas. Picking a session, clicking outside the drawer, or pressing <kbd>Esc</kbd> closes it.
-- The legend starts closed. **ⓘ** opens it above the controls.
+- **ⓘ** opens the legend above the controls.
 - **◨** or <kbd>]</kbd> hides the panel below the canvas.
 
 ## Keyboard

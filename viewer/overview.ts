@@ -1,7 +1,7 @@
 /** The overview board: every session's agent at a glance, in lanes by what it needs from you. */
 
 import type { MindmapListItem } from "../src/model/schema.js";
-import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
+import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, isStalled, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
 import { groupSessions, repoName, worktreeName } from "./session-groups.js";
@@ -11,6 +11,7 @@ import { changedSince } from "./seen.js";
 import { seenOf } from "./seen-store.js";
 import { state } from "./state.js";
 import { timeAgo } from "./time.js";
+import { duration } from "./timeline.js";
 
 const board = byId("overview");
 const overviewBtn = byId("overview-btn");
@@ -48,7 +49,7 @@ function filtersHtml(shown: number, total: number) {
   return `
     <div class="overview-filters" role="group" aria-label="Filter the board">
       <label class="overview-repo">Repository <select data-overview-repo data-focus="overview-repo">${options}</select></label>
-      <button class="secondary overview-needs-me" data-overview-needs-me data-focus="overview-needs-me" aria-pressed="${filter.needsMe}" title="Only blocked sessions, and finished ones you haven't looked at since">Needs me (${needing})</button>
+      <button class="secondary overview-needs-me" data-overview-needs-me data-focus="overview-needs-me" aria-pressed="${filter.needsMe}" title="Only blocked sessions, and finished ones you haven't looked at since">Blocked or unseen (${needing})</button>
       ${filtered ? `<span class="overview-shown">${shown} of ${total} sessions</span>` : ""}
     </div>`;
 }
@@ -59,14 +60,17 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
   const place = [repoName(s), worktreeName(s)].filter(Boolean).join(" · ");
   const unseen = changedSince(s, seenOf(s.id));
   const blocked = s.blockedTask
-    ? `<div class="agent-task tone-blocked">✖ ${escXml(s.blockedTask)}</div>${s.blockedNote ? `<div class="agent-note">${escXml(s.blockedNote)}</div>` : ""}`
+    ? `<div class="agent-task tone-blocked">✖ ${escXml(s.blockedTask)}${s.blockedTasks > 1 ? ` <span class="agent-more">+${s.blockedTasks - 1} more</span>` : ""}</div>${s.blockedNote ? `<div class="agent-note">${escXml(s.blockedNote)}</div>` : ""}`
     : "";
   const active = s.activeTask ? `<div class="agent-task tone-in_progress">◐ ${escXml(s.activeTask)}</div>` : "";
+  const stalled = isStalled(s, nowMs)
+    ? `<div class="agent-stalled" title="Nothing has been logged and no file change picked up for this long. The agent may be on a long step, or it may have stopped.">⏸ Quiet for ${duration(nowMs - Date.parse(s.updatedAt))}</div>`
+    : "";
   return `
     <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
       <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}<span>${escXml(s.title)}</span></div>
       <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(" · "))}</div>
-      ${blocked}${active}
+      ${blocked}${active}${stalled}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
