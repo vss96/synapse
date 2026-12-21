@@ -4,6 +4,7 @@ import { readdir, readFile, writeFile, mkdir, unlink, rename, open, stat } from 
 import os from "node:os";
 import path from "node:path";
 import { errorCode } from "./errors.js";
+import { printablePath } from "./model/printable-path.js";
 import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
 import { isFinished } from "./model/file-touch.js";
@@ -255,7 +256,7 @@ export function claimWorkspace(workspacePath: string, id: MindmapId): void {
   try {
     writeFileSync(claimFile(workspacePath), id);
   } catch (err) {
-    console.error(`[synapse] can't claim ${workspacePath}: ${err}`);
+    console.error(`[synapse] can't claim ${printablePath(workspacePath)}: ${err}`);
   }
 }
 

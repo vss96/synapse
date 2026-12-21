@@ -1010,6 +1010,8 @@
     margin-bottom: 8px;
     cursor: pointer;
     transition: border-color 0.15s, box-shadow 0.15s;
+    /* Task names, summaries and symbols are agents' text: one long unbroken word mustn't scroll the panel sideways. */
+    overflow-wrap: anywhere;
   }
 
   .file-item:hover {
