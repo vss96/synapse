@@ -1470,6 +1470,45 @@
   .map-search-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .map-search-count:empty { display: none; }
 
+  /* A small drawing of the map (viewer/minimap.ts), opposite the find box. */
+  .minimap {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 2px 10px var(--shadow);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .minimap[hidden] { display: none; }
+  .minimap svg { display: block; }
+  .minimap-card { fill: var(--c, var(--edge)); }
+  .minimap-view {
+    fill: color-mix(in srgb, var(--blue) 12%, transparent);
+    stroke: var(--blue);
+    stroke-width: 1.5;
+  }
+  .minimap-close {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    justify-content: center;
+    background: var(--panel);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 13px;
+    opacity: 0;
+  }
+  .minimap-close:hover { background: var(--control-hover); color: var(--text); }
+  .minimap:hover .minimap-close { opacity: 1; }
+  @media (hover: none) { .minimap-close { opacity: 1; } }
+
   .legend {
     flex: 1 1 320px;
     display: flex;
@@ -1570,6 +1609,7 @@
   /* Nothing to find, fit or explain until a session is open. Hidden, not removed, so that #svg can
      keep measuring against .canvas-bottom. */
   body.no-session .map-search,
+  body.no-session .minimap,
   body.no-session .canvas-bottom { visibility: hidden; }
 
   /* The legend only explains what this view can show. */
@@ -1770,6 +1810,13 @@
       <kbd title="Press / to find">/</kbd>
       <span id="map-search-count" class="map-search-count" aria-live="polite"></span>
     </div>
+    <div id="minimap" class="minimap" aria-hidden="true" hidden>
+      <svg id="minimap-svg">
+        <g id="minimap-cards"></g>
+        <rect id="minimap-view" class="minimap-view" rx="2"/>
+      </svg>
+      <button id="minimap-close" class="minimap-close" type="button" tabindex="-1" title="Hide the minimap">×</button>
+    </div>
     <div id="empty-state" class="empty-state">
       <h2>Waiting for Agent Mindmap…</h2>
       <p>When your agent calls <code>create_mindmap</code>, <code>map_architecture</code>, or <code>log_file_touch</code>, the plan and code mental model will update here live.</p>
@@ -1794,6 +1841,7 @@
         <button id="zoom-fit" class="secondary" title="Show the whole map">Fit</button>
         <button id="zoom-focus" class="secondary" title="Center the task the agent is working on at full size">◎ Focus</button>
         <button id="zoom-in" class="secondary" title="Zoom in">+</button>
+        <button id="minimap-btn" class="secondary" hidden title="Show a minimap while part of the map is out of view">▣ Minimap</button>
         <button id="fold-btn" class="secondary">Fold done</button>
         <button id="catch-up-btn" class="secondary catch-up" hidden title="Go to the next card that changed since you last looked ( n )">Catch up</button>
         <button id="mark-seen-btn" class="secondary" hidden title="Mark every card as seen" aria-label="Mark every card as seen">✓</button>

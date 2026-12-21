@@ -1054,6 +1054,85 @@ describe("viewer page", () => {
     expect(page.window.localStorage.getItem("synapse.centered")).toBe("1");
   });
 
+  describe("minimap", () => {
+    /** happy-dom does no layout: say how big the canvas is. */
+    function sized(page: ReturnType<typeof openViewer>, w: number, h: number) {
+      const svg = page.document.querySelector("#svg");
+      const canvas = page.document.querySelector("#viewport");
+      if (!svg || !canvas) throw new Error("no canvas");
+      Object.defineProperty(svg, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: w, height: h }), configurable: true });
+      Object.defineProperty(canvas, "clientWidth", { value: w, configurable: true });
+      Object.defineProperty(canvas, "clientHeight", { value: h, configurable: true });
+    }
+    const hidden = (page: ReturnType<typeof openViewer>, selector: string) => page.document.querySelector(selector)?.hasAttribute("hidden");
+    const zoomIn = (page: ReturnType<typeof openViewer>) => {
+      for (let i = 0; i < 8; i++) page.click("#zoom-in");
+    };
+    function pointer(page: ReturnType<typeof openViewer>, selector: string, type: string, x: number, y: number) {
+      const event = new page.window.PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+      page.document.querySelector(selector)?.dispatchEvent(event);
+    }
+
+    it("shows only while part of the map is out of view, and draws each card in its tone", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      expect(hidden(page, "#minimap")).toBe(true);
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(page.document.querySelectorAll(".minimap-card").length).toBe(4);
+      expect(page.document.querySelectorAll(".minimap-card.tone-in_progress").length).toBe(1);
+      page.click("#zoom-fit");
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+
+    it("moves the view where you click and drag, keeping the zoom", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      const scale = () => page.transform()?.match(/scale\(.*\)/)?.[0];
+      const zoomed = scale();
+      const cards = page.document.querySelector(".minimap-card");
+      pointer(page, "#minimap", "pointerdown", 0, 0);
+      const corner = page.transform();
+      expect(corner).toBe(`translate(600 400) ${zoomed}`);
+      pointer(page, "#minimap", "pointermove", 30, 20);
+      expect(page.transform()).not.toBe(corner);
+      expect(scale()).toBe(zoomed);
+      // Moving the camera leaves the drawn cards alone.
+      expect(page.document.querySelector(".minimap-card")).toBe(cards);
+
+      pointer(page, "#minimap", "pointerup", 30, 20);
+      const dropped = page.transform();
+      pointer(page, "#minimap", "pointermove", 90, 60);
+      expect(page.transform()).toBe(dropped);
+    });
+
+    it("can be hidden and brought back, and remembers it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      page.click("#minimap-close");
+      expect(hidden(page, "#minimap")).toBe(true);
+      expect(hidden(page, "#minimap-btn")).toBe(false);
+      expect(page.window.localStorage.getItem("synapse.minimapClosed")).toBe("1");
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+    });
+
+    it("is left out of a small canvas", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 390, 500);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+  });
+
   describe("overview board", () => {
     const lane = (page: ReturnType<typeof openViewer>, name: string) =>
       [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));
