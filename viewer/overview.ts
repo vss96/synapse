@@ -4,6 +4,7 @@ import type { MindmapListItem } from "../src/model/schema.js";
 import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, isStalled, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
+import { overlapLines } from "./overlap-view.js";
 import { renderPeek } from "./peek.js";
 import { pins } from "./pin-store.js";
 import { PIN_MARK, pinnedFirst } from "./pins.js";
@@ -57,7 +58,7 @@ function filtersHtml(shown: number, total: number) {
     </div>`;
 }
 
-function cardHtml(s: MindmapListItem, nowMs: number) {
+function cardHtml(s: MindmapListItem, nowMs: number, overlapLine: string) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const live = nowMs - new Date(s.updatedAt).getTime() < LIVE_WINDOW_MS;
   const place = [repoName(s), worktreeName(s)].filter(Boolean).join(" · ");
@@ -75,7 +76,7 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
     <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
       <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${pins().includes(s.id) ? PIN_MARK : ""}<span>${escXml(s.title)}</span></div>
       <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(" · "))}</div>
-      ${blocked}${active}${stalled}
+      ${blocked}${active}${stalled}${overlapLine}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
@@ -111,13 +112,15 @@ function drawBoard(): void {
     );
     return;
   }
+  // Over every session, not just those shown: the filter mustn't hide who else changed a file.
+  const overlapLine = overlapLines(state.sessions, nowMs);
   setHtml(
     board,
     `${filtersHtml(shown.length, active.length)}<div class="overview-lanes">${LANES.map(
       (lane) => `
       <section class="overview-lane lane-${lane}" aria-label="${escXml(LANE_LABELS[lane].title)}">
         <h2 title="${escXml(LANE_LABELS[lane].hint)}">${escXml(LANE_LABELS[lane].title)} <span class="overview-count">${lanes[lane].length}</span></h2>
-        ${lanes[lane].length ? lanes[lane].map((s) => cardHtml(s, nowMs)).join("") : `<div class="overview-none">None</div>`}
+        ${lanes[lane].length ? lanes[lane].map((s) => cardHtml(s, nowMs, overlapLine(s.id))).join("") : `<div class="overview-none">None</div>`}
       </section>`,
     ).join("")}</div>`,
   );

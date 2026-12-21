@@ -56,9 +56,9 @@ export const isChangeKind = member(CHANGE_KINDS);
 
 The zod schemas use `z.enum(CHANGE_KINDS)`. Tables keyed by a kind are typed `Record<ChangeKind, …>` (the viewer's glyphs and labels, `CHANGE_GLYPH` in `renderer.ts`), so adding a kind doesn't compile until every table has an entry for it.
 
-### `kinds.ts` and `file-stats.ts` have no runtime dependencies
+### `kinds.ts`, `file-stats.ts` and `changed-paths.ts` have no runtime dependencies on zod
 
-The viewer bundle imports both, so they must not import any values. Its imports from `schema.ts` are `import type`, which are erased. The viewer imports from `schema.ts` with `import type` too: importing a value from it would bundle zod. That is why `viewer/layout.ts` defines its own `ROOT` instead of importing `ROOT_ID`.
+The viewer bundle imports them, so the only values they may import are from each other. Its imports from `schema.ts` are `import type`, which are erased. The viewer imports from `schema.ts` with `import type` too: importing a value from it would bundle zod. That is why `viewer/layout.ts` defines its own `ROOT` instead of importing `ROOT_ID`.
 
 ## Rules
 

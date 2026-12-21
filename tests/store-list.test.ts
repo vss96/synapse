@@ -100,6 +100,29 @@ describe("listing stored mindmaps", () => {
     expect(note?.endsWith("…")).toBe(true);
   });
 
+  it("lists the files a session under way changed, relative to its workspace", async () => {
+    const id = MindmapId.parse("mm_paths");
+    const doc = { ...emptyDoc(id, "Paths"), workspacePath: "/code/app" };
+    const task = addChild(doc, { type: "task", label: "Edit" });
+    const timestamp = doc.createdAt;
+    task.files = [
+      { path: "/code/app/src/a.ts", action: "modify", changes: [], timestamp },
+      { path: "./src/b.ts", action: "create", changes: [], timestamp, source: "watcher" },
+      { path: "src/read.ts", action: "read", timestamp },
+      { path: "/elsewhere/c.ts", action: "modify", changes: [], timestamp },
+    ];
+    await store.save(doc);
+    expect(await store.summaryOf(id)).toMatchObject({ changedPaths: ["src/a.ts"], detectedPaths: ["src/b.ts"] });
+    expect((await store.list()).mindmaps[0]).toMatchObject({ changedPaths: ["src/a.ts"], detectedPaths: ["src/b.ts"] });
+
+    await store.setArchived(id, true);
+    expect(await store.summaryOf(id)).not.toHaveProperty("changedPaths");
+
+    await store.setArchived(id, false);
+    await store.update(id, (d) => Object.values(d.nodes).forEach((n) => "status" in n && (n.status = "completed")));
+    expect(await store.summaryOf(id)).not.toHaveProperty("changedPaths");
+  });
+
   it("summarizes one file: a mindmap, an unreadable file, or nothing", async () => {
     const logged = spyOn(console, "error").mockImplementation(() => {});
     try {

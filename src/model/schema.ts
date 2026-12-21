@@ -191,6 +191,20 @@ function checkTree(doc: { nodes: Record<NodeId, MindmapNode>; links: MindmapLink
   });
 }
 
+/**
+ * The git working tree a workspace is in, as git reports it, so that sessions can be compared by it: a
+ * workspace's own path doesn't say where its tree begins, and may reach it through a symlink.
+ */
+export const Checkout = z.object({
+  /** The tree's top folder, as a real path. */
+  root: z.string().min(1),
+  /** The workspace's folder in the tree: "" or ending in "/". */
+  prefix: z.string(),
+  /** The repository's other worktrees inside this tree, relative to `root`, when this was asked. */
+  nested: z.array(z.string().min(1)).optional(),
+});
+export type Checkout = z.infer<typeof Checkout>;
+
 export const MindmapDocument = z
   .object({
     id: MindmapId,
@@ -199,6 +213,8 @@ export const MindmapDocument = z
     workspacePath: z.string().optional(),
     /** The repository's main checkout, the same for all of its worktrees. Kept because a worktree may be deleted. */
     repoPath: z.string().optional(),
+    /** Absent outside a repository, and on mindmaps saved before it was recorded. */
+    checkout: Checkout.optional(),
     createdAt: Timestamp,
     updatedAt: Timestamp,
     /** Set when the session is archived in the viewer; archived sessions are listed separately. */
@@ -237,6 +253,12 @@ export interface MindmapListItem {
   loggedFileCount: number;
   /** Node labels and notes, cut to a bounded length, for finding a session by what's in it. */
   searchText: string;
+  /** Files an agent logged as changed, relative to the workspace, bounded (see `changedPaths`). Not for finished or archived sessions. */
+  changedPaths?: string[];
+  /** Files changed according only to the workspace watcher or a git sync; listed like `changedPaths`. */
+  detectedPaths?: string[];
+  /** Where those paths are: only sent along with them. */
+  checkout?: Checkout;
 }
 
 /** A mindmap file that exists but can't be loaded. `id` comes from the file name; the contents can't be trusted. */

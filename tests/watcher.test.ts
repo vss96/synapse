@@ -559,6 +559,20 @@ describe("workspace watcher", () => {
     assert.deepEqual(changes.map((c) => `${c.action}:${c.path}`).sort(), ["create:new.ts", "modify:dist/bundle.js"]);
   }, 20000);
 
+  it("names files from a workspace in a subfolder of the repository, as the watcher does", async () => {
+    const { repoDir, git } = await makeRepo("sync-subfolder");
+    const web = path.join(repoDir, "packages", "web");
+    await mkdir(web, { recursive: true });
+    await writeFile(path.join(web, "old.ts"), "export const page = 'a page long enough to be a rename';\n");
+    await git("add", ".");
+    await git("commit", "-qm", "add a package");
+    await git("mv", "packages/web/old.ts", "packages/web/new.ts");
+    await writeFile(path.join(repoDir, "root.ts"), "export const r = 1;\n");
+
+    const changes = await inspectGitChanges(web);
+    assert.deepEqual(changes.map((c) => (c.action === "rename" ? `${c.previousPath} -> ${c.path}` : c.path)).sort(), ["../../root.ts", "old.ts -> new.ts"]);
+  }, 20000);
+
   it("leaves worktrees inside the workspace to their own sessions, even when nothing ignores them", async () => {
     const { repoDir, git } = await makeRepo("nested");
     const id = await createMindmap({ title: "Nested", workspacePath: repoDir, initialPlan: [{ label: "Edit", status: "in_progress" }] });

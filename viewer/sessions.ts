@@ -6,6 +6,7 @@ import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
 import { byId, errorMessage, escXml, serverJson, setHtml } from "./dom.js";
 import { ROOT } from "./layout.js";
+import { overlapLines } from "./overlap-view.js";
 import { closeDrawer, remember, remembered } from "./panels.js";
 import { onPinsElsewhere, pins, setPinned } from "./pin-store.js";
 import { PINNED_GROUP, PIN_MARK, groupWithPinned, pinnedFirst, withPin } from "./pins.js";
@@ -151,7 +152,7 @@ function placeHtml(s: MindmapListItem, flat: boolean) {
 }
 
 /** `flat`: no repository heading over the row, so it names its own. `marked`: nor does one say it's pinned. */
-function sessionItemHtml(s: MindmapListItem, flat: boolean, marked = false) {
+function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string, marked = false) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const open = s.id === state.currentId;
   const nowMs = Date.now();
@@ -169,6 +170,7 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean, marked = false) {
       </div>
       ${s.blockedTask && !s.archivedAt ? `<div class="session-task blocked" title="${escXml(s.blockedNote ? `Blocked: ${s.blockedNote}` : "Blocked")}">✖ ${escXml(s.blockedTask)}</div>` : ""}
       ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>◐ ${escXml(s.activeTask)}</div>` : ""}
+      ${overlapLine}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
@@ -341,12 +343,14 @@ function drawSessionList() {
     return;
   }
 
+  const overlapLine = overlapLines(state.sessions, Date.now());
+
   // Filter results are for picking one session, so groups would only hide the most recent ones, and
   // pins don't reorder them.
   const placed = heldOrder ? heldPins : pins();
   if (state.recentSessions || narrowed()) {
     const rows = narrowed() ? visible : pinnedFirst(visible, placed);
-    setHtml(list, rows.map((s) => sessionItemHtml(s, true, !s.archivedAt && pins().includes(s.id))).join(""));
+    setHtml(list, rows.map((s) => sessionItemHtml(s, true, overlapLine(s.id), !s.archivedAt && pins().includes(s.id))).join(""));
     return;
   }
 
@@ -368,7 +372,7 @@ function drawSessionList() {
             </button>
             ${finished ? `<button class="session-group-action" data-archive-finished="${escXml(g.key)}" data-focus="finished:${escXml(g.key)}" title="Archive the finished sessions in this group">Archive ${finished} done</button>` : ""}
           </div>
-          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, g.key === PINNED_GROUP)).join("")}
+          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, g.key === PINNED_GROUP, overlapLine(s.id))).join("")}
         </div>`;
       })
       .join(""),

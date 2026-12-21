@@ -4,7 +4,7 @@ import { watch, existsSync, realpathSync, statSync, type FSWatcher } from "node:
 import path from "node:path";
 import * as store from "./store.js";
 import { collectsWorkspaceChanges, fileTouchTarget, recordedPaths, upsertFileTouches } from "./model/file-touch.js";
-import { now, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
+import { now, type Checkout, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -119,6 +119,15 @@ export async function repoRoot(dir: string): Promise<string | undefined> {
   return parent && ((await repoRoot(parent)) ?? parent);
 }
 
+/** The working tree `dir` is in, and the worktrees nested in it; undefined outside one, or if `dir` is gone. */
+export async function checkoutAt(dir: string): Promise<Checkout | undefined> {
+  // Two lines; the second, `dir`'s folder in the tree, is empty at its top.
+  const [root, prefix = ""] = (await git(dir, ["rev-parse", "--show-toplevel", "--show-prefix"])).split("\n");
+  if (!root) return undefined;
+  const nested = await nestedWorktrees(root);
+  return { root, prefix, ...(nested.length ? { nested } : {}) };
+}
+
 /** What `read` found, or null if the mindmap can't be read: to the watcher, that's the same as one that's gone. */
 function ifReadable<T>(read: Promise<T | null>): Promise<T | null> {
   return read.catch((err: unknown) => {
@@ -146,14 +155,16 @@ const MAX_BATCH_TOUCHES = 100;
 
 /**
  * Inspect git status and diff --numstat in a workspace directory. Staged renames
- * (`R old -> new`) are reported as renames; everything else as create, modify or delete.
+ * (`R old -> new`) are reported as renames; everything else as create, modify or delete. Paths are
+ * relative to `workspacePath`, as the watcher's are, though git names them from the repository's root.
  */
 export async function inspectGitChanges(workspacePath: string): Promise<EditTouch[]> {
   if (!existsSync(workspacePath)) {
     throw new Error(`Workspace path does not exist: ${workspacePath}`);
   }
 
-  const [{ stdout: statusOut }, { stdout: numstatOut }] = await Promise.all([
+  const [prefix, { stdout: statusOut }, { stdout: numstatOut }] = await Promise.all([
+    git(workspacePath, ["rev-parse", "--show-prefix"]).then((out) => out.trim()),
     execFileAsync("git", ["status", "--porcelain"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
     execFileAsync("git", ["diff", "--numstat", "HEAD"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
   ]);
@@ -179,9 +190,11 @@ export async function inspectGitChanges(workspacePath: string): Promise<EditTouc
 
     const diffStat = statsMap.get(filePath);
     const describe = (action: string) => (diffStat ? `Git ${action} (${diffStat})` : `Git ${action}`);
-    const common = { path: filePath, changes: [], timestamp, source: "git" as const };
+    // Git quotes a name with a space or other special character. That can't be placed, so it stays as it is.
+    const fromWorkspace = (p: string) => (prefix && !p.startsWith('"') ? (path.posix.relative(prefix, p) || ".") + (p.endsWith("/") ? "/" : "") : p);
+    const common = { path: fromWorkspace(filePath), changes: [], timestamp, source: "git" as const };
     if (code.includes("R") && previousPath) {
-      changes.push({ ...common, action: "rename", previousPath, summary: describe("rename") });
+      changes.push({ ...common, action: "rename", previousPath: fromWorkspace(previousPath), summary: describe("rename") });
     } else {
       const action = code.includes("?") || code.includes("A") ? "create" : code.includes("D") ? "delete" : "modify";
       changes.push({ ...common, action, summary: describe(action) });

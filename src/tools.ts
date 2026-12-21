@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import * as store from "./store.js";
 import { RENDER_FORMATS, render } from "./renderer.js";
-import { ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
+import { checkoutAt, ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
 import { aggregateFiles } from "./model/file-stats.js";
 import { collectsWorkspaceChanges, fileTouchTarget, upsertFileTouch, upsertFileTouches } from "./model/file-touch.js";
 import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
@@ -239,6 +239,7 @@ const createMindmap = defineTool({
       title: input.title,
       workspacePath: input.workspacePath,
       repoPath: input.workspacePath ? await repoRoot(input.workspacePath) : undefined,
+      checkout: input.workspacePath ? await checkoutAt(input.workspacePath) : undefined,
       createdAt: timestamp,
       updatedAt: timestamp,
       nodes: {
@@ -628,13 +629,14 @@ const syncGitStatus = defineTool({
     // Ask git before taking the mindmap's lock, which `updateMindmap` only holds for quick changes.
     const changes = await inspectGitChanges(workspacePath);
     if (changes.length === 0) return `No uncommitted git changes detected in ${workspacePath}.`;
-    const repoPath = await repoRoot(workspacePath);
+    const [repoPath, checkout] = await Promise.all([repoRoot(workspacePath), checkoutAt(workspacePath)]);
 
     return updateMindmap(input.mindmapId, (doc) => {
       // Check again: the target may have been removed while git ran, and fileTouchTarget would fall back to another node.
       if (input.targetNodeId) getNode(doc, input.targetNodeId);
       doc.workspacePath = workspacePath;
       doc.repoPath = repoPath;
+      doc.checkout = checkout;
       const target = fileTouchTarget(doc, input.targetNodeId);
       upsertFileTouches(target, changes);
       const summary = `Synced ${changes.length} changed file(s) from git status into "${target.label}"`;

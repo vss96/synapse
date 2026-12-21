@@ -12,9 +12,10 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { errorCode } from "./errors.js";
 import * as store from "./store.js";
+import { COMPARED_WITHIN_MS } from "./model/changed-paths.js";
 import { fileTouchTarget, upsertFileTouches } from "./model/file-touch.js";
-import { MindmapId, type MindmapList, type MindmapListItem } from "./model/schema.js";
-import { inspectGitChanges, repoRoot } from "./watcher.js";
+import { MindmapId, type Checkout, type MindmapList, type MindmapListItem } from "./model/schema.js";
+import { checkoutAt, inspectGitChanges, repoRoot } from "./watcher.js";
 
 export const DEFAULT_VIEWER_PORT = 4040;
 /** Ports tried after the default before letting the OS pick one. */
@@ -70,21 +71,40 @@ function isTrustedRequest(req: IncomingMessage, port: number): boolean {
 const SyncGitRequest = z.object({ mindmapId: MindmapId, workspacePath: z.string().optional() });
 const ArchiveRequest = z.object({ mindmapId: MindmapId, archived: z.boolean() });
 
-/** Remembered per workspace, as promises so lookups that overlap share one git process: a workspace stays in its repository. */
-const repoRoots = new Map<string, Promise<string | undefined>>();
-
-/** Mindmaps saved before `repoPath` existed don't have one, so look it up for them. */
-async function withRepo(item: MindmapListItem): Promise<MindmapListItem> {
-  const { repoPath, workspacePath } = item;
-  if (repoPath || !workspacePath) return item;
-  const root = repoRoots.get(workspacePath) ?? repoRoot(workspacePath).catch(() => undefined);
-  repoRoots.set(workspacePath, root);
-  return { ...item, repoPath: await root };
+/** A git answer about each workspace, as promises so lookups that overlap share one git process: a workspace stays where it is. */
+function perWorkspace<T>(ask: (workspacePath: string) => Promise<T | undefined>): (workspacePath: string) => Promise<T | undefined> {
+  const answers = new Map<string, Promise<T | undefined>>();
+  return (workspacePath) => {
+    const answer = answers.get(workspacePath) ?? ask(workspacePath).catch(() => undefined);
+    answers.set(workspacePath, answer);
+    return answer;
+  };
 }
 
-async function listWithRepos(): Promise<MindmapList> {
+const repoOf = perWorkspace(repoRoot);
+const treeOf = perWorkspace<Checkout>(checkoutAt);
+
+/**
+ * A list entry as a page gets it. The paths of a session too old to be compared are left out; its next
+ * change sends them. Mindmaps saved before `repoPath` or `checkout` existed have them looked up.
+ */
+async function forPage(summary: MindmapListItem): Promise<MindmapListItem> {
+  const item = { ...summary }; // the store keeps `summary` for the next listing
+  if (Date.now() - Date.parse(item.updatedAt) > COMPARED_WITHIN_MS) {
+    delete item.changedPaths;
+    delete item.detectedPaths;
+    delete item.checkout;
+  }
+  const { workspacePath } = item;
+  if (!workspacePath) return item;
+  item.repoPath ??= await repoOf(workspacePath);
+  if (item.changedPaths || item.detectedPaths) item.checkout ??= await treeOf(workspacePath);
+  return item;
+}
+
+async function listForPage(): Promise<MindmapList> {
   const list = await store.list();
-  return { ...list, mindmaps: await Promise.all(list.mindmaps.map(withRepo)) };
+  return { ...list, mindmaps: await Promise.all(list.mindmaps.map(forPage)) };
 }
 
 /** Read a JSON request body, or answer the request with an error and return undefined. */
@@ -241,7 +261,7 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
     const summary = await store.summaryOf(id);
     if (!summary) broadcast({ type: "mindmap_deleted", id });
     else if (store.isUnreadable(summary)) broadcast({ type: "mindmap_unreadable", id, error: summary.error });
-    else broadcast({ type: "mindmap_updated", id, item: await withRepo(summary) });
+    else broadcast({ type: "mindmap_updated", id, item: await forPage(summary) });
   };
   // One at a time, so a slow read can't deliver an older summary after a newer one.
   let announcing = Promise.resolve();
@@ -265,7 +285,7 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
         return;
       }
       if (pathname === "/api/mindmaps" && req.method === "GET") {
-        return sendJson(res, 200, await listWithRepos());
+        return sendJson(res, 200, await listForPage());
       }
       if (pathname.startsWith("/api/mindmaps/") && req.method === "GET") {
         const id = MindmapId.safeParse(decodeURIComponent(pathname.slice("/api/mindmaps/".length)));
