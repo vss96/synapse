@@ -146,7 +146,7 @@ A file path or symbol matches every card that logged it, including the old names
 
 The viewer follows your system's light or dark setting.
 
-To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) below 1400 pixels wide, and the toolbar shows icons only below 1200. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The viewer remembers both. Clicking a card brings the side panel back.
+To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) at 1600 pixels wide and below, and the toolbar shows icons only at 1400 and below. If the header still doesn't fit, it wraps onto a second row. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The viewer remembers both. Clicking a card brings the side panel back.
 
 Below 900 pixels wide, for example in a side pane next to your editor, the layout changes:
 
