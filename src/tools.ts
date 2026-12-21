@@ -3,11 +3,12 @@ import { z } from "zod";
 import * as store from "./store.js";
 import { NotATaskError, waitForAnswer, type WaitContext } from "./questions.js";
 import { RENDER_FORMATS, render } from "./renderer.js";
-import { ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
+import { checkoutAt, ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
 import { aggregateFiles } from "./model/file-stats.js";
 import { collectsWorkspaceChanges, fileTouchTarget, upsertFileTouch, upsertFileTouches } from "./model/file-touch.js";
 import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
 import { attachChild, createChild, reparent, retype } from "./model/node.js";
+import { printablePath } from "./model/printable-path.js";
 import {
   CodeChange,
   LinkId,
@@ -153,7 +154,7 @@ function nestUnder(doc: MindmapDocument, node: ChildNode, parentId: NodeId): voi
 /** Drop a node's touches of `paths` and return how many went. A path it doesn't have is an error, not a silent skip. */
 function removeFileTouches(node: ChildNode, paths: readonly string[]): number {
   const unknown = paths.filter((p) => !node.files.some((f) => f.path === p));
-  if (unknown.length > 0) throw new ToolError(`"${node.label}" has no file touch for: ${unknown.join(", ")}.`);
+  if (unknown.length > 0) throw new ToolError(`"${node.label}" has no file touch for: ${unknown.map(printablePath).join(", ")}.`);
   const kept = node.files.filter((f) => !paths.includes(f.path));
   const removed = node.files.length - kept.length;
   node.files = kept;
@@ -241,6 +242,7 @@ const createMindmap = defineTool({
       title: input.title,
       workspacePath: input.workspacePath,
       repoPath: input.workspacePath ? await repoRoot(input.workspacePath) : undefined,
+      checkout: input.workspacePath ? await checkoutAt(input.workspacePath) : undefined,
       createdAt: timestamp,
       updatedAt: timestamp,
       nodes: {
@@ -621,8 +623,9 @@ const logFileTouch = defineTool({
 
       let fileNode: MindmapNode | undefined;
       if (input.createChildNode) {
-        const label = `${input.path}${input.lines ? `:${input.lines}` : ""}`;
-        fileNode = target.children.map((id) => doc.nodes[id]).find((c) => c?.type === "file" && c.label.includes(input.path));
+        const shownPath = printablePath(input.path);
+        const label = `${shownPath}${input.lines ? `:${input.lines}` : ""}`;
+        fileNode = target.children.map((id) => doc.nodes[id]).find((c) => c?.type === "file" && c.label.includes(shownPath));
         if (fileNode) {
           fileNode.label = label;
           fileNode.notes = input.summary ?? fileNode.notes;
@@ -633,9 +636,9 @@ const logFileTouch = defineTool({
         }
       }
 
-      const renamedFrom = touch.action === "rename" ? `${touch.previousPath} → ` : "";
+      const renamedFrom = touch.action === "rename" ? `${printablePath(touch.previousPath)} → ` : "";
       const tally = describeChanges(input.changes);
-      const what = `[${touch.action.toUpperCase()}] ${renamedFrom}${input.path}${input.lines ? `:${input.lines}` : ""}${tally ? ` (${tally})` : ""}`;
+      const what = `[${touch.action.toUpperCase()}] ${renamedFrom}${printablePath(input.path)}${input.lines ? `:${input.lines}` : ""}${tally ? ` (${tally})` : ""}`;
       const on = ` (on "${target.label}")`;
       store.recordActivity(doc, `${what}${input.summary ? ` — ${input.summary}` : ""}${on}`, { nodeId: target.id, file: input.path });
       if (started) store.recordActivity(doc, `Started task "${target.label}"`, { nodeId: target.id, status: "in_progress" });
@@ -672,14 +675,15 @@ const syncGitStatus = defineTool({
 
     // Ask git before taking the mindmap's lock, which `updateMindmap` only holds for quick changes.
     const changes = await inspectGitChanges(workspacePath);
-    if (changes.length === 0) return `No uncommitted git changes detected in ${workspacePath}.`;
-    const repoPath = await repoRoot(workspacePath);
+    if (changes.length === 0) return `No uncommitted git changes detected in ${printablePath(workspacePath)}.`;
+    const [repoPath, checkout] = await Promise.all([repoRoot(workspacePath), checkoutAt(workspacePath)]);
 
     return updateMindmap(input.mindmapId, (doc) => {
       // Check again: the target may have been removed while git ran, and fileTouchTarget would fall back to another node.
       if (input.targetNodeId) getNode(doc, input.targetNodeId);
       doc.workspacePath = workspacePath;
       doc.repoPath = repoPath;
+      doc.checkout = checkout;
       const target = fileTouchTarget(doc, input.targetNodeId);
       upsertFileTouches(target, changes);
       const summary = `Synced ${changes.length} changed file(s) from git status into "${target.label}"`;
@@ -725,8 +729,8 @@ const getPlanSummary = defineTool({
     for (const [filePath, { touch, nodes: via, changes }] of files) {
       const loc = touch.lines ? `:${touch.lines}` : "";
       const sum = touch.summary ? ` — ${touch.summary}` : "";
-      const from = touch.action === "rename" ? `${touch.previousPath} → ` : "";
-      lines.push(`- \`[${touch.action.toUpperCase()}]\` **${from}${filePath}${loc}**${sum} _(via: ${via.map((n) => n.label).join(", ")})_`);
+      const from = touch.action === "rename" ? `${printablePath(touch.previousPath)} → ` : "";
+      lines.push(`- \`[${touch.action.toUpperCase()}]\` **${from}${printablePath(filePath)}${loc}**${sum} _(via: ${via.map((n) => n.label).join(", ")})_`);
       for (const c of changes) {
         const name = c.kind === "rename" ? `${c.previousSymbol} → ${c.symbol}` : c.symbol;
         lines.push(`  - ${c.kind}: \`${name}\`${c.detail ? ` — ${c.detail}` : ""}`);

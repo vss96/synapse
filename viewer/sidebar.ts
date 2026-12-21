@@ -3,7 +3,6 @@
 import { aggregateFiles, isAutoDetected, isFileEvent, touchChanges, type AggregatedFile } from "../src/model/file-stats.js";
 import { isChangeKind, isTask } from "../src/model/kinds.js";
 import type { ActivityEntry, CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
-import { fileLogText } from "./activity-text.js";
 import { revealHighlighted, showNode } from "./canvas.js";
 import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, serverJson, setHtml, truncate } from "./dom.js";
@@ -24,11 +23,15 @@ import {
   startSending,
   type AnswerStatus,
 } from "./answer.js";
+import { overlapNotes } from "./overlap-view.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
+import { activityMessageHtml, nowNextTasks, taskLineHtml } from "./session-parts.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
 import { dayLabel } from "./time.js";
 import { toast } from "./toast.js";
+import { changedHeadHtml, reviewOf, viewedBoxHtml, type Review } from "./viewed.js";
+import { setViewed, viewedIn } from "./viewed-store.js";
 
 /** A change as shown in the sidebar; `via` lists the nodes that logged it. */
 type DisplayChange = CodeChange & { via?: string[] };
@@ -58,6 +61,8 @@ interface FileItemOptions {
   compact?: boolean;
   /** This file is why the card matches the find box. */
   findHit?: boolean;
+  /** Gives the file a "Viewed" checkbox; a viewed one is collapsed to its header. */
+  review?: Review;
 }
 
 const EDITOR_KEY = "synapse.editor";
@@ -84,10 +89,11 @@ function editorPickerHtml() {
   return `<label class="editor-picker">Open files in <select data-editor data-focus="editor">${options}</select></label>`;
 }
 
-function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", compact = false, findHit = false }: FileItemOptions = {}) {
+function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", compact = false, findHit = false, review }: FileItemOptions = {}) {
   const highlighted = state.highlightedFilePath === f.path;
-  const classes = ["file-item", compact ? "read-only" : "", highlighted || findHit ? "active-highlight" : "", findHit ? "find-hit" : ""];
-  const details = compact
+  const collapsed = compact || review === "viewed";
+  const classes = ["file-item", collapsed ? "read-only" : "", review === "viewed" ? "viewed" : "", highlighted || findHit ? "active-highlight" : "", findHit ? "find-hit" : ""];
+  const details = collapsed
     ? ""
     : `${f.summary ? `<div class="file-summary">${escXml(f.summary)}</div>` : ""}
       ${changes.length ? `<div class="change-list">${changes.map((c) => changeRowHtml(c, c.via && c.via.join(", "))).join("")}</div>` : ""}
@@ -99,7 +105,9 @@ function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", comp
         <span class="action-badge ${toneClass(f.action)}">${escXml(f.action)}</span>
         <button class="file-path" data-focus="file:${escXml(f.path)}" aria-pressed="${highlighted}" title="Highlight the cards that touched this file">${filePathHtml(f)}</button>
         ${openFileHtml(f)}
+        ${review ? viewedBoxHtml(f.path, f.timestamp, review) : ""}
       </div>
+      ${review === "changed" ? `<div class="file-changed-since">Changed since viewed</div>` : ""}
       ${details}
     </div>`;
 }
@@ -108,6 +116,7 @@ function fileItemHtml(f: FileTouch, { changes = touchChanges(f), meta = "", comp
 interface FileRow {
   path: string;
   autoDetected: boolean;
+  viewed?: boolean;
   html: () => string;
 }
 
@@ -158,16 +167,6 @@ function breadcrumbHtml(doc: MindmapDocument, node: MindmapNode): string {
   return `<nav class="breadcrumb" aria-label="Parent nodes">${crumbs.join(`<span aria-hidden="true">›</span>`)}</nav>`;
 }
 
-/** An entry's message: a file entry as in the Changes tab, a status change with its status's icon. */
-function activityMessageHtml(entry: ActivityEntry, node: MindmapNode | undefined): string {
-  const file = fileLogText(entry, node?.label);
-  if (file) {
-    const on = file.on === undefined ? "" : `<div class="activity-on">on ${escXml(file.on)}</div>`;
-    return `<div><span class="action-badge ${toneClass(file.action)}">${escXml(file.action)}</span> ${escXml(file.text)}</div>${on}`;
-  }
-  return `<div>${entry.status ? `${statusIconHtml(entry.status)} ` : ""}${escXml(entry.message)}</div>`;
-}
-
 /** The node's children, and what their whole branch adds up to. */
 function childrenHtml(doc: MindmapDocument, node: MindmapNode): string {
   const children = node.children.flatMap((id) => doc.nodes[id] ?? []);
@@ -207,23 +206,19 @@ function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
 }
 
 /** One task in the Now / Next summary: a button that shows it on the map, with its notes when they say why. */
-function nowNextRow(task: TaskNode, label: string, showNotes: boolean) {
+function nowNextRow(task: TaskNode, label: string) {
   return `
     <button class="link-item now-next-item ${toneClass(task.status)}" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
-      <span class="link-item-line"><span class="now-next-label">${escXml(label)}</span> ${escXml(task.label)}</span>
-      ${showNotes && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
+      ${taskLineHtml(task, label)}
+      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
     </button>`;
 }
 
 /** Where the session stands: what's blocked and why, what the agent is doing, and what's next. */
 function nowNextHtml(doc: MindmapDocument): string {
-  const { blocked, working, next, done } = nowNext(doc);
-  if (done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
-  const rows = [
-    ...blocked.map((t) => nowNextRow(t, "✖ Blocked", true)),
-    ...working.map((t) => nowNextRow(t, "◐ Now", false)),
-    ...(next ? [nowNextRow(next, "○ Next", false)] : []),
-  ];
+  const summary = nowNext(doc);
+  if (summary.done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
+  const rows = nowNextTasks(summary).map(({ task, label }) => nowNextRow(task, label));
   return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
 }
 
@@ -394,17 +389,33 @@ function changesHtml(doc: MindmapDocument): string {
         .filter((x) => x.changes.length > 0)
     : changed.map((f) => ({ f, changes: f.changes }));
 
-  const changeRows = visible.map(({ f, changes }): FileRow => ({
-    path: f.touch.path,
-    autoDetected: f.autoDetected,
-    html: () =>
-      fileItemHtml(f.touch, {
-        changes,
-        meta: `<div class="file-meta">via ${f.nodes.map((n) => `<b>${escXml(n.label)}</b>`).join(", ")}</div>`,
-      }),
-  }));
+  const overlapNote = overlapNotes(doc);
+  const marks = viewedIn(doc);
+  const changeRows = visible.map(({ f, changes }): FileRow => {
+    const review = reviewOf(marks, f.touch.path, f.touch.timestamp);
+    return {
+      path: f.touch.path,
+      autoDetected: f.autoDetected,
+      viewed: review === "viewed",
+      html: () =>
+        fileItemHtml(f.touch, {
+          changes,
+          meta: `${overlapNote(f.touch)}<div class="file-meta">via ${f.nodes.map((n) => `<b>${escXml(n.label)}</b>`).join(", ")}</div>`,
+          review,
+        }),
+    };
+  });
   const readRows = readOnly.map((f: AggregatedFile): FileRow => ({ path: f.touch.path, autoDetected: false, html: () => fileItemHtml(f.touch, { compact: true }) }));
-  const changedHtml = filteredRows(changeRows).length ? fileListHtml(changeRows, "changed") : `<div style="color:var(--muted);font-size:12px;">No matching changes.</div>`;
+  // Progress counts every listed file, auto-detected ones too: they're changes to review like the rest.
+  const matching = filteredRows(changeRows);
+  // A highlighted file stays, viewed or not: its row is what clears the highlight on the map.
+  const left = state.hideViewed ? changeRows.filter((r) => !r.viewed || r.path === state.highlightedFilePath) : changeRows;
+  const narrowed = state.changeKindFilter !== null || state.fileQuery.trim() !== "";
+  const changedHtml = !matching.length
+    ? `<div style="color:var(--muted);font-size:12px;">No matching changes.</div>`
+    : filteredRows(left).length
+      ? fileListHtml(left, "changed")
+      : `<div style="color:var(--muted);font-size:12px;margin-bottom:8px;">All ${matching.length} ${narrowed ? "matching" : "changed"} file${matching.length === 1 ? " is" : "s are"} viewed.</div>`;
   const showReads = filteredRows(readRows).length > 0 && !state.changeKindFilter;
 
   return `
@@ -412,7 +423,7 @@ function changesHtml(doc: MindmapDocument): string {
     ${editorPickerHtml()}
     ${fileFilterHtml(all.length)}
     <div id="file-list">
-      <div class="section-title">Changed Files (${filteredRows(changeRows).length}) · newest first</div>
+      ${changedHeadHtml(matching.length, matching.filter((r) => r.viewed).length, state.hideViewed)}
       ${changedHtml}
       ${showReads ? `<div class="section-title">Read for Context (${filteredRows(readRows).length})</div>${fileListHtml(readRows, "read")}` : ""}
     </div>
@@ -486,6 +497,20 @@ function updateActivityTab() {
   activityTab.classList.toggle("has-new", shown > 0);
 }
 
+/**
+ * Redraw the panel. When "Hide viewed" takes away the file row that has focus, go on to the file now
+ * in its place, else the last one, else the toggle.
+ */
+function redrawKeepingPlace(html: string) {
+  const viewedBoxes = () => [...content.querySelectorAll<HTMLInputElement>("input[data-viewed]")];
+  const box = document.activeElement?.closest(".file-item")?.querySelector<HTMLInputElement>("input[data-viewed]");
+  const i = box ? viewedBoxes().indexOf(box) : -1;
+  setHtml(content, html);
+  if (i < 0 || content.contains(document.activeElement)) return;
+  const boxes = viewedBoxes();
+  (boxes[i] ?? boxes.at(-1) ?? content.querySelector<HTMLElement>('[data-focus="hide-viewed"]'))?.focus();
+}
+
 export function renderSidebar(doc: MindmapDocument | null): void {
   updateActivityTab();
   trackOrphan(doc);
@@ -494,7 +519,7 @@ export function renderSidebar(doc: MindmapDocument | null): void {
     return;
   }
   forgetDelivered(replyKey(doc.id, state.selectedNodeId));
-  setHtml(content, sidebarHtml(doc));
+  redrawKeepingPlace(sidebarHtml(doc));
   updateActivityTab();
   const view = `${doc.id} ${state.activeTab} ${state.activeTab === "inspector" ? state.selectedNodeId : ""}`;
   if (view !== shownView) content.scrollTop = 0;
@@ -554,9 +579,9 @@ content.addEventListener("click", (e) => {
     render();
     return;
   }
-  // The editor opens the file; the card shouldn't also highlight it.
-  if (e.target.closest(".open-file, .editor-picker")) return;
-  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-send-answer], [data-discard-reply], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
+  // These have their own job (opening the file or another session, or marking it viewed), so the row isn't also highlighted.
+  if (e.target.closest(".open-file, .editor-picker, .viewed-mark, .overlap-note a")) return;
+  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-send-answer], [data-discard-reply], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-hide-viewed], [data-show-more], .file-item");
   if (!el) return;
   if (el.dataset.jumpNode !== undefined) {
     showNode(el.dataset.jumpNode);
@@ -581,6 +606,10 @@ content.addEventListener("click", (e) => {
   } else if (el.dataset.toggleFileEvents !== undefined) {
     state.showFileEvents = !state.showFileEvents;
     renderSidebar(state.currentDoc);
+  } else if (el.dataset.hideViewed !== undefined) {
+    state.hideViewed = !state.hideViewed;
+    state.fileLimit = FILE_PAGE;
+    renderSidebar(state.currentDoc);
   } else if (el.dataset.showMore !== undefined) {
     state.fileLimit += FILE_PAGE;
     renderSidebar(state.currentDoc);
@@ -600,7 +629,15 @@ function onFileFilter(e: Event) {
   if (state.currentDoc) updateFileList(state.currentDoc);
 }
 
+function onViewedChange(box: HTMLInputElement) {
+  const { viewed: path, at } = box.dataset;
+  if (!state.currentDoc || path === undefined) return;
+  setViewed(state.currentDoc, path, box.checked ? at : undefined);
+  renderSidebar(state.currentDoc);
+}
+
 content.addEventListener("change", (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.dataset.viewed !== undefined) return onViewedChange(e.target);
   if (!(e.target instanceof HTMLSelectElement) || e.target.dataset.editor === undefined || !isEditor(e.target.value)) return;
   state.editor = e.target.value;
   try {

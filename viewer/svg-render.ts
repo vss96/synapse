@@ -10,6 +10,7 @@ import { STATUS_LABELS, TYPE_BADGES, nodeChanges, tallyChanges, tallySvg, toneCl
 import { byId, escXml, setHtml } from "./dom.js";
 import { ROOT, latestActiveTask, layoutTree, type Side, type ViewMode } from "./layout.js";
 import { routeBounds, routeLinks } from "./link-routing.js";
+import { drawMinimap, type MiniCard } from "./minimap.js";
 import { openSidebar } from "./panels.js";
 import { updateTabUI } from "./sidebar.js";
 import { isHighlighted, nodeById, render, selectNode, state, unseenCards } from "./state.js";
@@ -120,6 +121,7 @@ export function renderMap(doc: MindmapDocument | null): void {
     svg.innerHTML = "";
     viewEmpty.hidden = true;
     empty.style.display = "flex";
+    drawMinimap({ w: 0, h: 0 }, []);
     return;
   }
   empty.style.display = "none";
@@ -131,6 +133,7 @@ export function renderMap(doc: MindmapDocument | null): void {
   const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed, { centered: state.centered });
   if (!layout) {
     svg.innerHTML = "";
+    drawMinimap({ w: 0, h: 0 }, []);
     return;
   }
   const { positions, grids, context, branches } = layout;
@@ -162,7 +165,8 @@ export function renderMap(doc: MindmapDocument | null): void {
   const maxY = Math.max(...boxes.map((b) => b.y + b.h));
 
   const PAD = 80;
-  setSceneSize({ w: maxX - minX + PAD * 2, h: maxY - minY + PAD * 2 });
+  const scene = { w: maxX - minX + PAD * 2, h: maxY - minY + PAD * 2 };
+  setSceneSize(scene);
   const OFX = PAD - minX;
   const OFY = PAD - minY;
   nodeBoxes.clear();
@@ -170,6 +174,7 @@ export function renderMap(doc: MindmapDocument | null): void {
   let edges = "";
   let gridEls = "";
   let nodeEls = "";
+  const miniCards: MiniCard[] = [];
 
   for (const [id, p] of positions) {
     const node = nodes[id];
@@ -195,7 +200,9 @@ export function renderMap(doc: MindmapDocument | null): void {
     if (isTask(node)) classes.push(`status-${escXml(node.status)}`);
     // Concepts are colored by type, tasks by status (planned tasks stay neutral).
     const tone = TYPE_BADGES[node.type] ? node.type : isTask(node) ? node.status : undefined;
-    if (tone && tone !== "planned") classes.push("toned", toneClass(tone));
+    const toned = tone && tone !== "planned" ? toneClass(tone) : "";
+    if (toned) classes.push("toned", toned);
+    miniCards.push({ box: { x: px, y: py - p.h / 2, w: p.w, h: p.h }, tone: toned });
     const selected = id === state.selectedNodeId;
     if (selected) classes.push("selected");
     if (isHighlighted(node)) classes.push("file-highlighted");
@@ -308,6 +315,7 @@ export function renderMap(doc: MindmapDocument | null): void {
       ${flowLabelsSvg}
     </g>`);
 
+  drawMinimap(scene, miniCards); // before the camera is placed, which updates its outline
   placeCamera(doc);
 }
 

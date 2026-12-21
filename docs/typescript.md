@@ -56,9 +56,9 @@ export const isChangeKind = member(CHANGE_KINDS);
 
 The zod schemas use `z.enum(CHANGE_KINDS)`. Tables keyed by a kind are typed `Record<ChangeKind, …>` (the viewer's glyphs and labels, `CHANGE_GLYPH` in `renderer.ts`), so adding a kind doesn't compile until every table has an entry for it.
 
-### `kinds.ts` and `file-stats.ts` have no runtime dependencies
+### `kinds.ts`, `file-stats.ts` and `changed-paths.ts` have no runtime dependencies on zod
 
-The viewer bundle imports both, so they must not import any values. Its imports from `schema.ts` are `import type`, which are erased. The viewer imports from `schema.ts` with `import type` too: importing a value from it would bundle zod. That is why `viewer/layout.ts` defines its own `ROOT` instead of importing `ROOT_ID`.
+The viewer bundle imports them, so the only values they may import are from each other. Its imports from `schema.ts` are `import type`, which are erased. The viewer imports from `schema.ts` with `import type` too: importing a value from it would bundle zod. That is why `viewer/layout.ts` defines its own `ROOT` instead of importing `ROOT_ID`.
 
 ## Rules
 
@@ -75,7 +75,7 @@ if (isJsonObject(parsed)) return parsed;
 
 - **In `src/`**, parse with the zod schema: `MindmapDocument.safeParse(JSON.parse(raw))`.
 - **Without a schema**, narrow by hand, or write a type guard when you need the check more than once (`isJsonObject` in `installer.ts`).
-- **In the viewer**, which can't use zod, narrow what the user or the browser controls: `localStorage` (the collapsed groups), the URL hash and `data-*` attributes (`nodeById`, `isChangeKind`, `SIDEBAR_TABS.find(...)`). JSON from the Synapse server goes through `serverJson<T>()`, the one place where the viewer trusts the server's types. Files opened from disk go through `isMindmapDocument` in `local-file.ts`, a type guard written by hand.
+- **In the viewer**, which can't use zod, narrow what the user or the browser controls: `localStorage` (the collapsed groups), the URL hash and `data-*` attributes (`nodeById`, `isChangeKind`, `SIDEBAR_TABS.find(...)`). JSON from the Synapse server goes through `serverJson<T>()`, the one place where the viewer trusts the server's types. Files opened from disk go through `readMindmapDocument` in `local-file.ts`, which checks them by hand.
 - **In `catch`**, `err` is `unknown`. Use `err instanceof Error ? err.message : String(err)`. Check Node error codes with `errorCode(err) === "EADDRINUSE"` (from `src/errors.ts`) instead of casting to `NodeJS.ErrnoException`.
 
 ### Avoid `as` and `!`

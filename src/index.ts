@@ -3,6 +3,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { printablePath } from "./model/printable-path.js";
 import { waitsSettled } from "./questions.js";
 import { tools } from "./tools.js";
 import { VERSION } from "./version.js";
@@ -50,7 +51,7 @@ server.registerPrompt(
         role: "user",
         content: {
           type: "text",
-          text: `${AGENT_WORKFLOW_INSTRUCTIONS}\n\nPlease apply this workflow to: ${task || "the current task"}${workspacePath ? `\nWorkspace path: ${workspacePath}` : ""}`,
+          text: `${AGENT_WORKFLOW_INSTRUCTIONS}\n\nPlease apply this workflow to: ${task || "the current task"}${workspacePath ? `\nWorkspace path: ${printablePath(workspacePath)}` : ""}`,
         },
       },
     ],

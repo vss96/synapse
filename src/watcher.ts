@@ -4,7 +4,8 @@ import { watch, existsSync, realpathSync, statSync, type FSWatcher } from "node:
 import path from "node:path";
 import * as store from "./store.js";
 import { collectsWorkspaceChanges, fileTouchTarget, recordedPaths, upsertFileTouches } from "./model/file-touch.js";
-import { now, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
+import { printablePath } from "./model/printable-path.js";
+import { now, type Checkout, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -56,6 +57,9 @@ export function shouldIgnorePath(relPath: string, tracked: boolean): boolean {
   if (parts[0] === "data" && relPath.endsWith(".json")) return true;
   return TEMP_FILE.test(relPath);
 }
+
+/** A name of only white space. The data model trims paths and refuses an empty one, so it can't be recorded. */
+const isBlank = (filePath: string): boolean => !filePath.trim();
 
 /** Run git in `cwd`, writing `input` to its stdin; "" when it fails (not a repo, no commits yet, nothing matched…). */
 async function git(cwd: string, args: string[], input?: string): Promise<string> {
@@ -119,6 +123,15 @@ export async function repoRoot(dir: string): Promise<string | undefined> {
   return parent && ((await repoRoot(parent)) ?? parent);
 }
 
+/** The working tree `dir` is in, and the worktrees nested in it; undefined outside one, or if `dir` is gone. */
+export async function checkoutAt(dir: string): Promise<Checkout | undefined> {
+  // Two lines; the second, `dir`'s folder in the tree, is empty at its top.
+  const [root, prefix = ""] = (await git(dir, ["rev-parse", "--show-toplevel", "--show-prefix"])).split("\n");
+  if (!root) return undefined;
+  const nested = await nestedWorktrees(root);
+  return { root, prefix, ...(nested.length ? { nested } : {}) };
+}
+
 /** What `read` found, or null if the mindmap can't be read: to the watcher, that's the same as one that's gone. */
 function ifReadable<T>(read: Promise<T | null>): Promise<T | null> {
   return read.catch((err: unknown) => {
@@ -146,45 +159,62 @@ const MAX_BATCH_TOUCHES = 100;
 
 /**
  * Inspect git status and diff --numstat in a workspace directory. Staged renames
- * (`R old -> new`) are reported as renames; everything else as create, modify or delete.
+ * (`R old -> new`) are reported as renames; everything else as create, modify or delete. Paths are
+ * relative to `workspacePath`, as the watcher's are, though git names them from the repository's root.
  */
 export async function inspectGitChanges(workspacePath: string): Promise<EditTouch[]> {
   if (!existsSync(workspacePath)) {
-    throw new Error(`Workspace path does not exist: ${workspacePath}`);
+    throw new Error(`Workspace path does not exist: ${printablePath(workspacePath)}`);
   }
 
-  const [{ stdout: statusOut }, { stdout: numstatOut }] = await Promise.all([
-    execFileAsync("git", ["status", "--porcelain"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
-    execFileAsync("git", ["diff", "--numstat", "HEAD"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
+  // -z: names as they are, NUL-separated. Otherwise git puts those with spaces, quotes or non-ASCII characters in quotes.
+  const [prefix, statusOut, numstatOut] = await Promise.all([
+    git(workspacePath, ["rev-parse", "--show-prefix"]).then((out) => out.replace(/\n$/, "")),
+    git(workspacePath, ["status", "--porcelain", "-z"]),
+    git(workspacePath, ["diff", "--numstat", "-z", "HEAD"]),
   ]);
 
+  // `added TAB removed TAB path`; a rename has no path there, and its old and new names follow as two more fields.
   const statsMap = new Map<string, string>();
-  for (const line of numstatOut.split("\n")) {
-    if (!line.trim()) continue;
-    const [added, removed, filePath] = line.split("\t");
-    if (filePath && added !== undefined && removed !== undefined) {
-      statsMap.set(filePath.trim(), `+${added}/-${removed} lines`);
+  const stats = numstatOut.split("\0").values();
+  for (const record of stats) {
+    const [added, removed, ...rest] = record.split("\t");
+    if (removed === undefined) continue;
+    let filePath = rest.join("\t");
+    if (!filePath) {
+      stats.next(); // the old name
+      filePath = stats.next().value ?? "";
     }
+    statsMap.set(filePath, `+${added}/-${removed} lines`);
   }
 
   const changes: EditTouch[] = [];
   const timestamp = now();
-  for (const line of statusOut.split("\n")) {
-    if (!line.trim() || line.length < 4) continue;
-    const code = line.slice(0, 2);
-    const [from, to] = line.slice(3).trim().split(" -> ");
-    const filePath = (to ?? from ?? "").trim();
-    const previousPath = to !== undefined ? from?.trim() : undefined;
-    if (!filePath || shouldIgnorePath(filePath, code !== "??")) continue;
+  // `XY path`; a rename or copy is followed by the name it came from (new then old, the reverse of numstat).
+  const records = statusOut.split("\0").values();
+  for (const record of records) {
+    if (record.length < 4) continue;
+    const code = record.slice(0, 2);
+    const filePath = record.slice(3);
+    const previousPath = /[RC]/.test(code) ? records.next().value : undefined;
+    if (shouldIgnorePath(filePath, code !== "??")) continue;
 
     const diffStat = statsMap.get(filePath);
     const describe = (action: string) => (diffStat ? `Git ${action} (${diffStat})` : `Git ${action}`);
-    const common = { path: filePath, changes: [], timestamp, source: "git" as const };
-    if (code.includes("R") && previousPath) {
-      changes.push({ ...common, action: "rename", previousPath, summary: describe("rename") });
+    const fromWorkspace = (p: string) => (prefix ? (path.posix.relative(prefix, p) || ".") + (p.endsWith("/") ? "/" : "") : p);
+    const to = fromWorkspace(filePath);
+    const from = code.includes("R") && previousPath ? fromWorkspace(previousPath) : undefined;
+    const add = (action: "create" | "modify" | "delete", changed: string) => {
+      if (!isBlank(changed)) changes.push({ path: changed, action, changes: [], summary: describe(action), timestamp, source: "git" });
+    };
+    if (from === undefined) {
+      add(code.includes("?") || code.includes("A") ? "create" : code.includes("D") ? "delete" : "modify", to);
+    } else if (isBlank(from)) {
+      add("create", to); // a rename from or to a blank name keeps the half that can be recorded
+    } else if (isBlank(to)) {
+      add("delete", from);
     } else {
-      const action = code.includes("?") || code.includes("A") ? "create" : code.includes("D") ? "delete" : "modify";
-      changes.push({ ...common, action, summary: describe(action) });
+      changes.push({ path: to, action: "rename", previousPath: from, changes: [], summary: describe("rename"), timestamp, source: "git" });
     }
   }
 
@@ -381,7 +411,7 @@ export function ensureWorkspaceWatcher(mindmapId: MindmapId, workspacePath?: str
         targetNode,
         touches.map(([relPath, action]) => ({ path: relPath, action, changes: [], summary: `Auto-detected file ${action}`, timestamp: now(), source: "watcher" })),
       );
-      for (const [relPath, action] of touches) store.recordActivity(doc, `File ${action}: ${relPath}`, { nodeId: targetNode.id, file: relPath });
+      for (const [relPath, action] of touches) store.recordActivity(doc, `File ${action}: ${printablePath(relPath)}`, { nodeId: targetNode.id, file: relPath });
     });
   };
 
@@ -403,7 +433,7 @@ export function ensureWorkspaceWatcher(mindmapId: MindmapId, workspacePath?: str
       if (!filename) return;
       const relPath = filename.replace(/\\/g, "/");
       refreshKept();
-      if (shouldIgnorePath(relPath, kept.has(relPath))) return; // a kept path only gets as far as flushBatch, which asks git
+      if (isBlank(relPath) || shouldIgnorePath(relPath, kept.has(relPath))) return; // a kept path only gets as far as flushBatch, which asks git
 
       if (pendingFiles.size === 0) batchStart = Date.now();
       pendingFiles.set(relPath, pendingFiles.get(relPath) === true || eventType === "rename");

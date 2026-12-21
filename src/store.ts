@@ -4,7 +4,10 @@ import { readdir, readFile, writeFile, mkdir, unlink, rename, open, stat } from 
 import os from "node:os";
 import path from "node:path";
 import { errorCode } from "./errors.js";
+import { printablePath } from "./model/printable-path.js";
+import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
+import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
 import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
 
@@ -256,7 +259,7 @@ export function claimWorkspace(workspacePath: string, id: MindmapId): void {
   try {
     writeFileSync(claimFile(workspacePath), id);
   } catch (err) {
-    console.error(`[synapse] can't claim ${workspacePath}: ${err}`);
+    console.error(`[synapse] can't claim ${printablePath(workspacePath)}: ${err}`);
   }
 }
 
@@ -276,6 +279,13 @@ const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW
 /** The most recently updated task with this status. */
 const latestWithStatus = (tasks: readonly TaskNode[], status: TaskStatus) =>
   tasks.filter((n) => n.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+
+/** The paths a session under way changed, and where they are: what it takes to compare it with others. */
+function comparison(doc: MindmapDocument, nodes: MindmapDocument["nodes"][NodeId][]): Pick<MindmapListItem, "changedPaths" | "detectedPaths" | "checkout"> {
+  if (doc.archivedAt || isFinished(doc)) return {};
+  const paths = changedPaths(nodes, doc.workspacePath, doc.checkout);
+  return paths.changedPaths || paths.detectedPaths ? { ...paths, checkout: doc.checkout } : {};
+}
 
 function summarize(doc: MindmapDocument): MindmapListItem {
   const nodes = Object.values(doc.nodes);
@@ -303,6 +313,8 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     loggedFileCount: files.filter((f) => !f.autoDetected).length,
     // Labels first: they're short and they're what people remember, so long notes can't crowd them out.
     searchText: [...nodes.map((n) => n.label), ...nodes.flatMap((n) => n.notes ?? [])].join("\n").slice(0, MAX_SEARCH_TEXT),
+    // Its age is left to whoever sends it: this summary is cached.
+    ...comparison(doc, nodes),
   };
 }
 

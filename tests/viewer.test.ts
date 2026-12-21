@@ -1,11 +1,13 @@
 import { describe, it, beforeAll, afterAll, expect, spyOn } from "bun:test";
+import { execFile } from "node:child_process";
 import { createServer, request, type Server } from "node:http";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import * as store from "../src/store.js";
 import { CONCEPT_TYPES, TASK_STATUSES } from "../src/model/kinds.js";
-import { MindmapId } from "../src/model/schema.js";
+import { MindmapId, type MindmapList } from "../src/model/schema.js";
 import { missingAssets, startViewer, type RunningViewer } from "../src/viewer.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
@@ -64,6 +66,34 @@ describe("viewer server", () => {
     if (savedDataDir === undefined) delete process.env.SYNAPSE_DATA_DIR;
     else process.env.SYNAPSE_DATA_DIR = savedDataDir;
     await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("looks up the working tree of an old session, and sends paths only of sessions recent enough to compare", async () => {
+    const workspacePath = path.join(tmpDir, "old-repo", "pkg");
+    await mkdir(workspacePath, { recursive: true });
+    await promisify(execFile)("git", ["init", "-q"], { cwd: path.dirname(workspacePath) });
+    const save = async (id: string, updatedAt: string) => {
+      const doc = { ...emptyDoc(id, id), workspacePath };
+      const task = addChild(doc, { type: "task", label: "Edit" });
+      task.files = [{ path: "a.ts", action: "modify", changes: [], timestamp: doc.createdAt }];
+      await writeFile(path.join(tmpDir, `${id}.json`), JSON.stringify({ ...doc, updatedAt }));
+    };
+    await save("mm_recent", new Date().toISOString());
+    await save("mm_dayold", new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString());
+
+    const listed = async () => {
+      const { mindmaps }: MindmapList = JSON.parse((await call(viewer.port, { path: "/api/mindmaps" })).body);
+      return (id: string) => mindmaps.find((m) => m.id === id);
+    };
+    const item = await listed();
+    const root = await realpath(path.dirname(workspacePath));
+    expect(item("mm_recent")).toMatchObject({ changedPaths: ["a.ts"], checkout: { root, prefix: "pkg/" }, repoPath: root });
+    expect(item("mm_dayold")).not.toHaveProperty("changedPaths");
+    expect(item("mm_dayold")).not.toHaveProperty("checkout");
+    // The store's cached summary keeps them, so a second listing answers the same.
+    expect((await listed())("mm_recent")?.changedPaths).toEqual(["a.ts"]);
+    expect(await store.summaryOf("mm_dayold")).toMatchObject({ changedPaths: ["a.ts"] });
+    await Promise.all(["mm_recent", "mm_dayold"].map((id) => store.remove(MindmapId.parse(id))));
   });
 
   it("moves to the next free port when the requested one is taken, unless the port is strict", async () => {

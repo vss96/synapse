@@ -6,9 +6,13 @@ import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
 import { byId, errorMessage, escXml, serverJson, setHtml } from "./dom.js";
 import { ROOT } from "./layout.js";
+import { overlapLines } from "./overlap-view.js";
 import { closeDrawer, remember, remembered } from "./panels.js";
+import { onPinsElsewhere, pins, setPinned } from "./pin-store.js";
+import { PINNED_GROUP, PIN_MARK, groupWithPinned, pinnedFirst, withPin } from "./pins.js";
+import { repoKey } from "./agent-lanes.js";
 import { STATUS_FILTERS, inOrder, isFinished, isIdle, sessionsInView, visibleSessions, type SessionView } from "./session-filter.js";
-import { ARCHIVED_GROUP, groupSessions, repoName, worktreeName } from "./session-groups.js";
+import { ARCHIVED_GROUP, repoName, worktreeName } from "./session-groups.js";
 import { OVERVIEW_HASH, isOverviewHash, sessionHash, sessionIdFromHash } from "./session-link.js";
 import { nodeById, render, resetSelection, state } from "./state.js";
 import { timeAgo } from "./time.js";
@@ -95,12 +99,16 @@ const collapsedGroups = new Set<string>(
 
 function toggleGroup(key: string) {
   if (!collapsedGroups.delete(key)) collapsedGroups.add(key);
+  saveCollapsedGroups();
+  renderSessions();
+}
+
+function saveCollapsedGroups() {
   try {
     localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...collapsedGroups]));
   } catch {
     // Storage blocked or full: the group still toggles, it just isn't remembered.
   }
-  renderSessions();
 }
 
 /** What a row says about a session that needs attention, or needs none. */
@@ -119,13 +127,34 @@ function deleteButton(id: string) {
   return `<button class="session-action danger" data-action="delete" data-focus="delete:${escXml(id)}" title="Delete this session for good">${armed ? "Confirm" : "Delete"}</button>`;
 }
 
+function pinButton(id: string) {
+  const pinned = pins().includes(id);
+  return `<button class="session-action" data-action="pin" data-focus="pin:${escXml(id)}" title="${pinned ? "Unpin this session" : "Keep this session at the top of the list"}">${pinned ? "Unpin" : "Pin"}</button>`;
+}
+
+/** Pin or unpin from a row. The row moves, even in a held list: this is the change the user asked for. */
+function togglePin(id: string) {
+  const session = state.sessions.find((s) => s.id === id);
+  if (!session) return;
+  const pinned = !pins().includes(id);
+  setPinned(id, pinned);
+  heldPins = withPin(heldPins, id, pinned);
+  // Open the group the row is going to, so it doesn't vanish, taking keyboard focus with it.
+  if (!state.recentSessions && !narrowed() && collapsedGroups.delete(pinned ? PINNED_GROUP : repoKey(session))) saveCollapsedGroups();
+  renderSessions();
+}
+
+/** Whether a group's "Archive done" takes this session. One pinned in another tab may still be listed there while the order is held. */
+const archivesInBulk = (s: MindmapListItem) => isFinished(s) && !pins().includes(s.id);
+
 /** Where a session ran, beside its time. A flat list has no group headings to say the rest. */
 function placeHtml(s: MindmapListItem, flat: boolean) {
   const place = [flat ? repoName(s) : undefined, worktreeName(s), flat && s.archivedAt ? "archived" : undefined].filter(Boolean);
   return place.length ? `<span class="session-worktree">· ${escXml(place.join(" · "))}</span>` : "";
 }
 
-function sessionItemHtml(s: MindmapListItem, flat: boolean) {
+/** `flat`: no repository heading over the row, so it names its own. `marked`: nor does one say it's pinned. */
+function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string, marked = false) {
   const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const open = s.id === state.currentId;
   const nowMs = Date.now();
@@ -134,15 +163,16 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean) {
   const unseen = !(open && !state.overview) && changedSince(s, seenOf(s.id));
   const actions = s.archivedAt
     ? `<button class="session-action" data-action="restore" data-focus="restore:${escXml(s.id)}" title="Restore this session">Restore</button>${deleteButton(s.id)}`
-    : `<button class="session-action" data-action="archive" data-focus="archive:${escXml(s.id)}" title="Archive this session">Archive</button>`;
+    : `${pinButton(s.id)}<button class="session-action" data-action="archive" data-focus="archive:${escXml(s.id)}" title="Archive this session">Archive</button>`;
   return `
     <div class="session-item ${open ? "active" : ""} ${s.archivedAt ? "archived" : ""} ${unseen ? "unseen" : ""}" data-session-id="${escXml(s.id)}" title="${escXml(s.title)}${s.workspacePath ? `\n${escXml(s.workspacePath)}` : ""}">
-      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a>${stateBadge(s)}</div>
+      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${marked ? PIN_MARK : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a>${stateBadge(s)}</div>
       <div class="session-sub">${escXml(timeAgo(s.updatedAt))}${placeHtml(s, flat)}
         <span class="session-actions">${actions}</span>
       </div>
       ${s.blockedTask && !s.archivedAt ? `<div class="session-task blocked" title="${escXml(s.blockedNote ? `Blocked: ${s.blockedNote}` : "Blocked")}">✖ ${escXml(s.blockedTask)}</div>` : ""}
       ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>◐ ${escXml(s.activeTask)}</div>` : ""}
+      ${overlapLine}
       <div class="session-progress">
         <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
@@ -208,6 +238,7 @@ async function deleteSession(id: string) {
   try {
     const res = await fetch(`/api/mindmaps/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!res.ok) throw new Error(serverJson<{ error?: string }>(await res.text()).error ?? `HTTP ${res.status}`);
+    setPinned(id, false);
     if (next && !state.overview) await selectSession(next);
     toast(`Deleted ${id}`);
   } catch (err) {
@@ -260,6 +291,8 @@ function renderSessionControls(visible: number) {
 
 /** The order the rows had when someone started aiming at one, kept until they stop. */
 let heldOrder: string[] | null = null;
+/** The pins that go with it: one made in another tab would move rows too. */
+let heldPins: readonly string[] = [];
 let pointerOverList = false;
 
 /**
@@ -269,7 +302,9 @@ let pointerOverList = false;
 const aiming = () => pointerOverList || sessionList.querySelector(":focus-visible") !== null;
 
 function holdOrder() {
-  heldOrder ??= state.sessions.map((s) => s.id);
+  if (heldOrder) return;
+  heldOrder = state.sessions.map((s) => s.id);
+  heldPins = pins();
 }
 
 function releaseOrder() {
@@ -310,19 +345,25 @@ function drawSessionList() {
     return;
   }
 
-  // Filter results are for picking one session, so groups would only hide the most recent ones.
+  const overlapLine = overlapLines(state.sessions, Date.now());
+
+  // Filter results are for picking one session, so groups would only hide the most recent ones, and
+  // pins don't reorder them.
+  const placed = heldOrder ? heldPins : pins();
   if (state.recentSessions || narrowed()) {
-    setHtml(list, visible.map((s) => sessionItemHtml(s, true)).join(""));
+    const rows = narrowed() ? visible : pinnedFirst(visible, placed);
+    setHtml(list, rows.map((s) => sessionItemHtml(s, true, overlapLine(s.id), !s.archivedAt && pins().includes(s.id))).join(""));
     return;
   }
 
   setHtml(
     list,
-    groupSessions(visible)
+    groupWithPinned(visible, placed)
       .map((g) => {
         // The archive starts collapsed, but it's all that's listed once someone asks for it.
         const collapsed = !state.showArchived && collapsedGroups.has(g.key);
-        const finished = g.key === ARCHIVED_GROUP ? 0 : g.items.filter(isFinished).length;
+        // Pinned sessions are ones to keep an eye on, so no button archives them in bulk.
+        const finished = g.key === ARCHIVED_GROUP || g.key === PINNED_GROUP ? 0 : g.items.filter(archivesInBulk).length;
         return `
         <div class="session-group">
           <div class="session-group-row">
@@ -333,7 +374,7 @@ function drawSessionList() {
             </button>
             ${finished ? `<button class="session-group-action" data-archive-finished="${escXml(g.key)}" data-focus="finished:${escXml(g.key)}" title="Archive the finished sessions in this group">Archive ${finished} done</button>` : ""}
           </div>
-          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, false)).join("")}
+          ${collapsed ? "" : g.items.map((s) => sessionItemHtml(s, g.key === PINNED_GROUP, overlapLine(s.id))).join("")}
         </div>`;
       })
       .join(""),
@@ -349,13 +390,18 @@ function onSessionClick(e: MouseEvent) {
     e.stopPropagation();
     if (action.dataset.action === "archive") void archiveSessions([id]);
     else if (action.dataset.action === "restore") void postArchived([id], false);
+    else if (action.dataset.action === "pin") {
+      togglePin(id);
+      // By keyboard, follow the row. Under a pointer the list stays where it is.
+      if (e.detail === 0) document.activeElement?.closest(".session-item")?.scrollIntoView({ block: "nearest" });
+    }
     else clickDelete(id);
     return;
   }
   const finished = e.target.closest<HTMLElement>("[data-archive-finished]")?.dataset.archiveFinished;
   if (finished !== undefined) {
-    const group = groupSessions(visibleSessions(state.sessions, sessionView())).find((g) => g.key === finished);
-    if (group) void archiveSessions(group.items.filter(isFinished).map((s) => s.id));
+    const group = groupWithPinned(visibleSessions(state.sessions, sessionView()), heldOrder ? heldPins : pins()).find((g) => g.key === finished);
+    if (group) void archiveSessions(group.items.filter(archivesInBulk).map((s) => s.id));
     return;
   }
   const head = e.target.closest<HTMLElement>(".session-group-head");
@@ -557,6 +603,7 @@ function applyEvent(event: SessionEvent) {
 /** Apply a live event to the session list; the list stays newest first, like the server sends it. */
 export function applyToSessions(event: SessionEvent): void {
   if (listsLoading > 0) eventsSinceList.push(event);
+  if (event.type === "mindmap_deleted") setPinned(event.id, false);
   applyEvent(event);
   renderSessions();
 }
@@ -594,5 +641,7 @@ document.addEventListener("keydown", (e) => {
   const next = e.key === "ArrowDown" ? Math.min(visible.length - 1, idx + 1) : Math.max(0, idx - 1);
   selectSession(visible[next]);
 });
+
+onPinsElsewhere(renderSessions);
 
 setInterval(renderSessions, 30000); // keep "x m ago" and live dots fresh

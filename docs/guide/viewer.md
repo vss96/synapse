@@ -35,6 +35,12 @@ Above the lanes, **Repository** shows one repository's sessions, and **Blocked o
 
 The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
 
+### Peek
+
+To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now / Next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
+
+While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> within a lane, <kbd>←</kbd> and <kbd>→</kbd> between lanes. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked card into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another card opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
+
 ### When a session needs you
 
 You don't have to watch the overview to notice a stuck agent:
@@ -44,6 +50,22 @@ You don't have to watch the overview to notice a stuck agent:
 - A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
 - For notifications on your desktop, click the bell (🔕) in the header and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. Click the bell (🔔) again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the bell.
 
+### When two sessions change the same file
+
+Agents working on one repository at once, usually each in its own worktree, can be heading for a merge conflict. The viewer warns you when two sessions have changed the same file:
+
+- The session's card and its row in the session list say, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
+- In the [Changes tab](#changes-tab), each such file says **⚠ Also changed in** with a link to each other session.
+
+It means only that both sessions changed the file, not that their changes conflict. It doesn't move a session into **Needs you**, and there's no notification.
+
+- **Which sessions**: those of one repository (all its worktrees) that aren't archived, haven't completed every task, and changed in the last day. A session without a `workspacePath` never takes part.
+- **Which changes**: creating, modifying, deleting and renaming; a rename counts under both names. Reading a file doesn't count. A file is matched by its place in the repository, so it's the same file in every worktree. Paths outside the session's workspace are left out.
+- **Auto-detected files** count between worktrees. Between sessions in one working tree they don't, and both agents must have logged the file: the [workspace watcher and git sync](./how-it-works#git-sync-and-the-workspace-watcher) can't tell which of those sessions made an edit.
+- **Worktrees** can be in any folder: the viewer asks git [which working tree a workspace is in](./how-it-works#data-model). A session in one checkout that logs a file in a worktree nested inside it, such as `trees/fix`, counts as editing that worktree. For a worktree outside `.worktrees/` and `.claude/worktrees/`, that works only if it existed when the session's mindmap was created or last synced with git, or another session being compared is in it.
+- **Deleted worktrees**: a mindmap saved before the working tree was recorded, whose folder is gone, is placed by its path alone, and can miss a file.
+- **Very large sessions** are compared by about 200 files: those the agent logged first, then the most recently changed. So the warning can miss a file, and its count can be low.
+
 ## Sessions
 
 Each mindmap is a session. Sessions are grouped by repository, so a repository and all of its git worktrees share one group, named after the main checkout. The group with the most recently updated session comes first, and sessions without a workspace go under **No repository**. Each row shows the title, active task, progress (completed/total tasks), number of files touched, and when it was last updated, plus the name of the worktree if the session ran in one. Hover over a group name to see the full path.
@@ -51,7 +73,8 @@ Each mindmap is a session. Sessions are grouped by repository, so a repository a
 The file count is the files an agent logged, followed by the ones found only by the workspace watcher or a git sync, for example `6 files · 240 auto`. Rows also show what needs your attention: a red **blocked** badge counts blocked tasks, and a green **done** badge marks a session with every task completed. An active task that hasn't changed for a day is dimmed, because the session has probably been abandoned.
 
 - **Groups**: click a group name to collapse or expand it. The viewer remembers which groups you collapsed.
-- **Recent**: click **◷ Recent** beside the filter to see every session in one list, newest first, whichever repository it's from. Each row then names its repository as well. The viewer remembers this setting.
+- **Pin**: hover over a session and click **Pin** to keep it at the top of the list, however recently the others were updated. Pinned sessions are listed in a **Pinned** group, in the order you pinned them, instead of in their repository's group, and each row names its repository. They also come first in the **◷ Recent** list, and first in their lane on the overview. Where there is no **Pinned** heading, a small pin marks them. Filter results stay newest first. **Unpin** puts a session back. **Archive N done** on a repository group leaves pinned sessions alone. An archived session leaves the **Pinned** group but keeps its pin, so **Undo** or **Restore** puts it back in its old place; deleting a session drops its pin. Pins are remembered in this browser.
+- **Recent**: click **◷ Recent** beside the filter to see every session in one list, newest first after any pinned ones, whichever repository it's from. Each row then names its repository as well. The viewer remembers this setting.
 - **Archive**: hover over a session and click **Archive** to take it out of the list. A message offers **Undo**. If it was the open session, the next one in the list opens. Archiving hides a finished session without deleting it, and the agent can keep writing to it.
 - **Archive completed**: hover over a group name and click **Archive N done** to archive every finished session in the group at once. **Undo** brings them all back. Lists without groups don't have this button.
 - **Archived**: the button beside the filter shows how many sessions are archived. Click it to list them, with **Restore** and **Delete** on each one, and again to go back.
@@ -105,11 +128,22 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **Fold done** / **Unfold**: see above.
 - **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
 - **ⓘ**: show or hide the legend.
+- **▣ Minimap**: bring back the [minimap](#minimap). It's there only after you've hidden it.
 - **?**: show the [keyboard shortcuts](#keyboard).
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
+
+## Minimap
+
+When part of the map is out of view, a small drawing of it appears at the top right of the canvas, so you don't lose track of where you are. Each card is a rectangle in the color of its status or concept type, and a blue outline marks the part you're looking at.
+
+Jumping to a card, from the find box, the keyboard, the sidebar or **Catch up**, keeps it clear of the minimap: the canvas moves a little further if the card would be under it.
+
+Click in the minimap to move there, or drag to move around. The zoom stays as it is. It goes away once the whole map is in view, and a canvas too small for it, such as in a narrow window, never has one.
+
+Hover over it and click **×** to hide it. The viewer remembers this, and **▣ Minimap** then appears in the controls to bring it back. If the whole map is in view when you press it, a message says so, and the minimap appears once part of the map is out of view. It's an aid for the mouse: from the keyboard, the arrow keys move between cards and bring each one into view.
 
 ## What changed since you last looked
 
@@ -169,10 +203,14 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>⌘</kbd> <kbd>↵</kbd> or <kbd>Ctrl</kbd> <kbd>↵</kbd> | In the answer box | Send your answer to the waiting agent |
 | <kbd>Enter</kbd> | On a session title | Open that session |
+| <kbd>Space</kbd> | On an overview card | Peek at its session, or close peek |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | On an overview card | Go to another card; peek follows |
+| <kbd>Tab</kbd> | On a peeked card | Move into peek; Shift+Tab goes back |
+| <kbd>Enter</kbd> | On an overview card | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |
 | <kbd>⇧</kbd> <kbd>1</kbd> | Anywhere | Fit the whole map |
 | <kbd>⇧</kbd> <kbd>2</kbd> | Anywhere | Zoom to the selected card and its branch, unfolding or switching to the split view if it's hidden |
-| <kbd>Esc</kbd> | Anywhere | Close the session drawer, or clear a file or change-kind highlight |
+| <kbd>Esc</kbd> | Anywhere | Close the session drawer or peek, or clear a file or change-kind highlight |
 | <kbd>←</kbd> / <kbd>→</kbd> | On a card | Go to its parent, or to its first child |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | On a card | Go to the previous or next sibling |
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | On a card | Open it in the Inspector |
@@ -227,8 +265,14 @@ Limits:
 
 The **Changes** tab lists every file in the session:
 
-- **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via").
+- **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via"). A file that [another session changed too](#when-two-sessions-change-the-same-file) links to that session.
 - **Read for Context**: files the agent only read.
+
+To keep track of what you've reviewed, tick **Viewed** on a changed file. The file collapses to its header, and the title counts your progress, for example **Changed Files (28) · 5 viewed**. The count covers every changed file that the filters leave, auto-detected ones included. **Hide viewed** leaves only what's left to review. A file whose cards are highlighted on the map stays listed until you clear the highlight.
+
+If the file is changed again after you marked it, the mark clears and the file says **Changed since viewed**. Reading a file doesn't count as a change. **Sync Git** records every uncommitted file again, so it clears the marks on those files, even ones whose contents are the same.
+
+Your browser remembers the marks for each session, up to 5,000 marks altogether. Past that, the session you marked in longest ago loses its marks first. Marks on a file opened from disk last only until you open it again or reload the page. They have nothing to do with [what's changed since you last looked](#what-changed-since-you-last-looked).
 
 The files an agent logged come first. Files found only by the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) or a git sync are collapsed behind **Auto-detected files (N)**, and the tab label counts them separately, for example **Changes (6 +240)**. Lists show 50 files at a time with a button for more, and a list of 10 or more has a box to filter it by path.
 
@@ -259,7 +303,7 @@ Entries logged since you [last looked](#what-changed-since-you-last-looked) are 
 ## Other buttons
 
 - **↻ Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
-- **📁 Open** loads a mindmap JSON file from disk to view it. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
+- **📁 Open** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
 
 The **Live** pill in the header changes to **Reconnecting…** if the viewer loses its connection to the viewer server.
 

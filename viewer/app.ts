@@ -11,15 +11,17 @@ import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
 import { byId, errorMessage, serverJson, shortcutBlocked } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
-import { isMindmapDocument } from "./local-file.js";
+import { readMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
 import { notify } from "./notify.js";
+import { overlapNotesStale } from "./overlap-view.js";
 import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import "./shortcuts.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
 import { onRender, render, state, unseenCards } from "./state.js";
 import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
+import { onViewedElsewhere } from "./viewed-store.js";
 import { openSidebar } from "./panels.js";
 import { renderMap } from "./svg-render.js";
 import { renderTimeline } from "./timeline-bar.js";
@@ -131,6 +133,7 @@ onSeenElsewhere(() => {
   renderSessions();
   render();
 });
+onViewedElsewhere(render);
 
 // Keep the cards' "5m ago" current while nothing else redraws them.
 setInterval(() => {
@@ -174,6 +177,11 @@ byId("legend-kinds").innerHTML = KIND_ORDER.map(
 ).join("");
 
 onSessionsChange(updateTabTitle);
+
+// Another session's update changes the notes on the open session's files.
+onSessionsChange(() => {
+  if (state.activeTab === "files" && overlapNotesStale()) renderSidebar(state.currentDoc);
+});
 
 byId("refresh-btn").onclick = reloadSessions;
 
@@ -221,7 +229,8 @@ fileUpload.onchange = async () => {
   if (!file) return;
   try {
     const parsed: unknown = JSON.parse(await file.text());
-    if (isMindmapDocument(parsed)) openLocalFile(parsed, file.name);
+    const doc = readMindmapDocument(parsed);
+    if (doc) openLocalFile(doc, file.name);
     else toast(`${file.name} isn't a Synapse mindmap`, { error: true });
   } catch (err) {
     toast(`Invalid JSON: ${errorMessage(err)}`, { error: true });

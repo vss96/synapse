@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Window } from "happy-dom";
 import { z } from "zod";
-import { NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
+import { MindmapId, NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -42,7 +42,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval", "HTMLSelectElement",
+  "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval", "HTMLSelectElement",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -202,6 +202,24 @@ describe("viewer page", () => {
     await page.settle();
     expect(page.window.location.hash).toBe("#mm_good");
     expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_good");
+  });
+
+  it("opens a mindmap file from an early version, whose file edits list no changes", async () => {
+    const page = openViewer({ docs: [plan("mm_one")] });
+    await page.settle();
+    const old = plan("mm_old");
+    const task = old.nodes[NodeId.parse("mm_old_first")];
+    Reflect.set(task ?? {}, "files", [{ path: "src/old.ts", action: "modify", timestamp: now() }]);
+    const input = page.document.querySelector("#file-upload");
+    const file = new page.window.File([JSON.stringify(old)], "old.json");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input?.dispatchEvent(new page.window.Event("change"));
+    await page.settle();
+    expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_old");
+    page.click('.node-group[data-node-id="mm_old_first"]');
+    expect(page.document.querySelector("#sidebar-content .file-item")?.textContent).toContain("old.ts");
+    page.click('.sidebar-tab[data-tab="files"]');
+    expect(page.document.querySelector("#sidebar-content")?.textContent).toContain("old.ts");
   });
 
   it("updates one row from a live event without reading the whole list again", async () => {
@@ -480,6 +498,129 @@ describe("viewer page", () => {
       search.focus();
       await page.settle();
       expect(order(page)).toEqual(["mm_three", "mm_one", "mm_two"]);
+    });
+  });
+
+  describe("pinned sessions", () => {
+    function threeSessions(hash = "", fields: Partial<MindmapListItem> = {}) {
+      const [a, b, c] = [plan("mm_a"), plan("mm_b"), plan("mm_c")];
+      return openViewer({ docs: [a, b, c], items: [listItem(a, inRepo("one")), listItem(b, inRepo("two")), listItem(c, { ...inRepo("one"), ...fields })], hash });
+    }
+    const pin = (page: ReturnType<typeof openViewer>, id: string) => page.click(`.session-item[data-session-id="${id}"] [data-action="pin"]`);
+    const groupNames = (page: ReturnType<typeof openViewer>) => [...page.document.querySelectorAll(".session-group-name")].map((el) => el.textContent);
+    const marked = (page: ReturnType<typeof openViewer>) => [...page.document.querySelectorAll(".session-item:has(.pin-mark)")].map((el) => el.getAttribute("data-session-id"));
+    const stored = (page: ReturnType<typeof openViewer>) => page.window.localStorage.getItem("synapse.pins");
+
+    it("shows them first, in the order pinned, and takes them out of their repository's group", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      expect(groupNames(page)).toEqual(["Pinned", "one"]);
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+      expect(page.row("mm_b")?.querySelector(".session-sub")?.textContent).toContain("two");
+      expect(page.row("mm_b")?.querySelector('[data-action="pin"]')?.textContent).toBe("Unpin");
+      expect(marked(page)).toEqual([]);
+      expect(stored(page)).toBe(JSON.stringify(["mm_b", "mm_c"]));
+
+      page.click("#recent-toggle");
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+      expect(marked(page)).toEqual(["mm_b", "mm_c"]);
+
+      // Filter results keep their own order.
+      page.type("#session-search", "session");
+      expect(order(page)).toEqual(["mm_a", "mm_b", "mm_c"]);
+      expect(marked(page)).toEqual(["mm_b", "mm_c"]);
+      page.type("#session-search", "");
+      page.click("#recent-toggle");
+
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      expect(groupNames(page)).toEqual(["one", "two"]);
+    });
+
+    it("puts them first in their overview lane, marked and without a pin button", async () => {
+      const page = threeSessions("#overview");
+      await page.settle();
+      pin(page, "mm_c");
+      const cards = [...page.document.querySelectorAll(".agent-card")];
+      expect(cards.map((el) => el.getAttribute("data-session-id"))).toEqual(["mm_c", "mm_a", "mm_b"]);
+      expect(cards.map((el) => el.querySelector(".pin-mark") !== null)).toEqual([true, false, false]);
+      expect(page.document.querySelector("#overview [data-action]")).toBeNull();
+    });
+
+    it("moves a row as soon as it's pinned, even while the list is held", async () => {
+      const page = threeSessions();
+      await page.settle();
+      page.document.querySelector("#session-list")?.dispatchEvent(new page.window.Event("pointerenter"));
+      pin(page, "mm_b");
+      expect(order(page)).toEqual(["mm_b", "mm_a", "mm_c"]);
+    });
+
+    it("steps through the list as shown with Alt and the arrows", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      page.document.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_b");
+    });
+
+    it("picks up pins from another tab, but not under the pointer", async () => {
+      const page = threeSessions();
+      await page.settle();
+      const list = page.document.querySelector("#session-list");
+      const elsewhere = () => {
+        page.window.localStorage.setItem("synapse.pins", JSON.stringify(["mm_b"]));
+        page.window.dispatchEvent(new page.window.StorageEvent("storage", { key: "synapse.pins" }));
+      };
+      list?.dispatchEvent(new page.window.Event("pointerenter"));
+      elsewhere();
+      expect(order(page)).toEqual(["mm_a", "mm_c", "mm_b"]);
+      list?.dispatchEvent(new page.window.Event("pointerleave"));
+      expect(order(page)).toEqual(["mm_b", "mm_a", "mm_c"]);
+    });
+
+    it("leaves them out of a group's Archive done", async () => {
+      const [a, b] = [plan("mm_a"), plan("mm_b")];
+      const done = { ...inRepo("one"), totalTasks: 1, completedTasks: 1 };
+      const page = openViewer({ docs: [a, b], items: [listItem(a, done), listItem(b, done)] });
+      await page.settle();
+      pin(page, "mm_a");
+      page.click("[data-archive-finished]");
+      await page.settle();
+      expect(page.server.archived).toEqual([["mm_b", true]]);
+    });
+
+    it("leaves out one pinned in another tab, even while the list is held", async () => {
+      const [a, b] = [plan("mm_a"), plan("mm_b")];
+      const done = { ...inRepo("one"), totalTasks: 1, completedTasks: 1 };
+      const page = openViewer({ docs: [a, b], items: [listItem(a, done), listItem(b, done)] });
+      await page.settle();
+      page.document.querySelector("#session-list")?.dispatchEvent(new page.window.Event("pointerenter"));
+      page.window.localStorage.setItem("synapse.pins", JSON.stringify(["mm_a"]));
+      page.window.dispatchEvent(new page.window.StorageEvent("storage", { key: "synapse.pins" }));
+      expect(page.document.querySelector("[data-archive-finished]")?.textContent).toBe("Archive 1 done");
+      page.click("[data-archive-finished]");
+      await page.settle();
+      expect(page.server.archived).toEqual([["mm_b", true]]);
+    });
+
+    it("gives an archived session its place back when restored, and drops the pin of a deleted one", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      page.click('.session-item[data-session-id="mm_b"] [data-action="archive"]');
+      await page.settle();
+      expect(order(page)).toEqual(["mm_c", "mm_a"]);
+      page.click(".toast button");
+      await page.settle();
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+
+      page.emit({ type: "mindmap_deleted", id: "mm_b" });
+      await page.settle();
+      expect(stored(page)).toBe(JSON.stringify(["mm_c"]));
     });
   });
 
@@ -1430,6 +1571,271 @@ describe("viewer page", () => {
     expect(page.window.localStorage.getItem("synapse.centered")).toBe("1");
   });
 
+  describe("minimap", () => {
+    /** happy-dom does no layout: say how big the canvas is. */
+    function sized(page: ReturnType<typeof openViewer>, w: number, h: number) {
+      const svg = page.document.querySelector("#svg");
+      const canvas = page.document.querySelector("#viewport");
+      if (!svg || !canvas) throw new Error("no canvas");
+      Object.defineProperty(svg, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: w, height: h }), configurable: true });
+      Object.defineProperty(canvas, "clientWidth", { value: w, configurable: true });
+      Object.defineProperty(canvas, "clientHeight", { value: h, configurable: true });
+    }
+    const hidden = (page: ReturnType<typeof openViewer>, selector: string) => page.document.querySelector(selector)?.hasAttribute("hidden");
+    const zoomIn = (page: ReturnType<typeof openViewer>) => {
+      for (let i = 0; i < 8; i++) page.click("#zoom-in");
+    };
+    function pointer(page: ReturnType<typeof openViewer>, selector: string, type: string, x: number, y: number) {
+      const event = new page.window.PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+      page.document.querySelector(selector)?.dispatchEvent(event);
+    }
+
+    it("shows only while part of the map is out of view, and draws each card in its tone", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      expect(hidden(page, "#minimap")).toBe(true);
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(page.document.querySelectorAll(".minimap-card").length).toBe(4);
+      expect(page.document.querySelectorAll(".minimap-card.tone-in_progress").length).toBe(1);
+      page.click("#zoom-fit");
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+
+    it("moves the view where you click and drag, keeping the zoom", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      const scale = () => page.transform()?.match(/scale\(.*\)/)?.[0];
+      const zoomed = scale();
+      const cards = page.document.querySelector(".minimap-card");
+      pointer(page, "#minimap", "pointerdown", 0, 0);
+      const corner = page.transform();
+      expect(corner).toBe(`translate(600 400) ${zoomed}`);
+      pointer(page, "#minimap", "pointermove", 30, 20);
+      expect(page.transform()).not.toBe(corner);
+      expect(scale()).toBe(zoomed);
+      // Moving the camera leaves the drawn cards alone.
+      expect(page.document.querySelector(".minimap-card")).toBe(cards);
+
+      pointer(page, "#minimap", "pointerup", 30, 20);
+      const dropped = page.transform();
+      pointer(page, "#minimap", "pointermove", 90, 60);
+      expect(page.transform()).toBe(dropped);
+    });
+
+    it("can be hidden and brought back, and remembers it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      page.click("#minimap-close");
+      expect(hidden(page, "#minimap")).toBe(true);
+      expect(hidden(page, "#minimap-btn")).toBe(false);
+      expect(page.window.localStorage.getItem("synapse.minimapClosed")).toBe("1");
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+    });
+
+    /** Where a card is drawn on screen. */
+    function onScreen(page: ReturnType<typeof openViewer>, id: string) {
+      const [tx = 0, ty = 0, scale = 1] = page.transform()?.match(/-?[\d.]+/g)?.map(Number) ?? [];
+      const rect = page.document.querySelector(`.node-group[data-node-id="${id}"] .node-rect`);
+      const at = (name: string) => Number(rect?.getAttribute(name));
+      return { x: at("x") * scale + tx, y: at("y") * scale + ty, w: at("width") * scale, h: at("height") * scale };
+    }
+    /** Drags the canvas. */
+    function pan(page: ReturnType<typeof openViewer>, dx: number, dy: number) {
+      const canvas = page.document.querySelector("#viewport");
+      if (canvas) Object.defineProperty(canvas, "setPointerCapture", { value: () => {}, configurable: true });
+      pointer(page, "#viewport", "pointerdown", 0, 0);
+      pointer(page, "#viewport", "pointermove", dx, dy);
+      pointer(page, "#viewport", "pointerup", dx, dy);
+    }
+
+    it("counts a card under it as hidden, and brings a found card clear of it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 800, 600);
+      await page.settle();
+      page.click("#zoom-focus"); // full size, so the card is smaller than the canvas
+      page.type("#map-search", "Second");
+      // Park the card at the top right, well inside the margin that alone would leave it there.
+      const card = onScreen(page, "mm_one_second");
+      pan(page, 800 - 41 - (card.x + card.w), 44 - card.y);
+      expect(hidden(page, "#minimap")).toBe(false);
+      /** Whether the card is under the panel, by its size on screen. */
+      const covered = () => {
+        const at = onScreen(page, "mm_one_second");
+        const width = Number(page.document.querySelector("#minimap-svg")?.getAttribute("width")) + 2;
+        const height = Number(page.document.querySelector("#minimap-svg")?.getAttribute("height")) + 2;
+        return at.x + at.w > 800 - 12 - width && at.y < 12 + height;
+      };
+      expect(covered()).toBe(true);
+      page.type("#map-search", "Second");
+      expect(covered()).toBe(false);
+    });
+
+    it("says why pressing its button showed nothing, and keeps the keyboard on the controls", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#zoom-fit");
+      const button = page.document.querySelector("#minimap-btn");
+      if (!(button instanceof page.window.HTMLElement)) throw new Error("no button");
+      button.focus();
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      expect(page.document.activeElement?.id).toBe("zoom-in");
+      expect(page.document.querySelector("#toasts")?.textContent).toContain("The minimap shows when part of the map is out of view");
+    });
+
+    it("says nothing when the button brings it up", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#minimap-btn");
+      expect(page.document.querySelector("#toasts")?.textContent).toBe("");
+    });
+
+    it("is left out of a small canvas", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 390, 500);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+  });
+
+  describe("marking changed files as viewed", () => {
+    function reviewed(id = "mm_one") {
+      const doc = plan(id);
+      const task = addChild(doc, { type: "task", label: "Edit", id: `${id}_edit` });
+      for (const [i, file] of ["src/a.ts", "src/b.ts"].entries()) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:0${9 - i}.000Z`);
+        task.files.push({ path: file, action: "modify", changes: [{ kind: "fix", symbol: "go" }], timestamp });
+      }
+      return { doc, task };
+    }
+    const box = (file: string) => `input[data-viewed="${file}"]`;
+    async function openChanges(doc: MindmapDocument) {
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      const tick = (file: string) => {
+        const el = page.document.querySelector(box(file));
+        if (!(el instanceof page.window.HTMLInputElement)) throw new Error(`No checkbox for ${file}`);
+        el.focus();
+        el.click();
+      };
+      const rows = () => [...page.document.querySelectorAll(".file-item")].map((el) => el.getAttribute("data-file-path"));
+      const title = () => page.document.querySelector(".changed-head .section-title")?.textContent;
+      return { ...page, tick, rows, title };
+    }
+
+    it("collapses the file and counts it, without highlighting it", async () => {
+      const page = await openChanges(reviewed().doc);
+      expect(page.document.querySelector(box("src/a.ts"))?.getAttribute("aria-label")).toBe("Viewed src/a.ts");
+      page.tick("src/a.ts");
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.classList.contains("viewed")).toBe(true);
+      expect(row?.querySelector(".change-list")).toBeNull();
+      expect(row?.classList.contains("active-highlight")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/a.ts");
+
+      page.click(".viewed-mark");
+      expect(page.document.querySelector(".file-item.active-highlight")).toBeNull();
+    });
+
+    it("hides viewed files, moving focus on, and says when none are left", async () => {
+      const page = await openChanges(reviewed().doc);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      page.tick("src/b.ts");
+      expect(page.rows()).toEqual([]);
+      expect(page.document.querySelector("#file-list")?.textContent).toContain("All 2 changed files are viewed.");
+      expect(page.document.activeElement?.getAttribute("data-focus")).toBe("hide-viewed");
+    });
+
+    it("moves focus on to the file that takes the hidden one's place, past the first page", async () => {
+      const { doc, task } = reviewed();
+      task.files.length = 0;
+      for (let i = 10; i < 70; i++) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:${89 - i < 60 ? String(89 - i).padStart(2, "0") : "59"}.000Z`);
+        task.files.push({ path: `src/f${i}.ts`, action: "modify", changes: [], timestamp });
+      }
+      const page = await openChanges(doc);
+      const shown = () => page.rows();
+      page.tick(`${shown()[0]}`);
+      page.click("[data-hide-viewed]");
+      const last = `${shown()[49]}`;
+      page.tick(last);
+      expect(shown()).not.toContain(last);
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe(`${shown()[49]}`);
+    });
+
+    it("keeps a highlighted file's row while its cards are highlighted, though it's viewed and hidden", async () => {
+      const page = await openChanges(reviewed().doc);
+      const row = '.file-item[data-file-path="src/a.ts"]';
+      page.click(row);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/a.ts", "src/b.ts"]);
+      expect(page.document.querySelector(`${row}.viewed.active-highlight`)).not.toBeNull();
+
+      const button = page.document.querySelector('[data-focus="file:src/a.ts"]');
+      if (button instanceof page.window.HTMLButtonElement) button.focus();
+      page.click(row);
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+    });
+
+    it("clears the mark when the file changes again, keeping focus through the live update", async () => {
+      const { doc, task } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      page.tick("src/b.ts");
+      const first = task.files[0];
+      if (first) first.timestamp = now();
+      doc.updatedAt = now();
+      page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc) });
+      await page.settle();
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.textContent).toContain("Changed since viewed");
+      expect(row?.querySelector("input")?.hasAttribute("checked")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toContain("src/a.ts");
+    });
+
+    it("keeps the marks on a file from disk apart from the session's", async () => {
+      const { doc } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      const saved = page.window.localStorage.getItem("synapse.viewed");
+      const input = page.document.querySelector("#file-upload");
+      if (!(input instanceof page.window.HTMLInputElement)) throw new Error("No file input");
+      Object.defineProperty(input, "files", { value: [new page.window.File([JSON.stringify(doc)], "copy.json")], configurable: true });
+      input.dispatchEvent(new page.window.Event("change"));
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      expect(page.document.querySelector(".file-item.viewed")).toBeNull();
+      page.tick("src/b.ts");
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toBe(saved);
+    });
+  });
+
   describe("overview board", () => {
     const lane = (page: ReturnType<typeof openViewer>, name: string) =>
       [...page.document.querySelectorAll(`.lane-${name} .agent-card`)].map((el) => el.getAttribute("data-session-id"));
@@ -1569,6 +1975,250 @@ describe("viewer page", () => {
       await page.settle();
       expect(page.window.location.hash).toBe("#overview");
       expect(lane(page, "working")).toEqual(["mm_new"]);
+    });
+  });
+
+  describe("peek on the overview", () => {
+    const card = (id: string) => `.agent-card[data-session-id="${id}"]`;
+
+    async function board(hash = "#overview") {
+      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const blocked = addChild(one, { type: "task", label: "Get a key", status: "blocked", id: "mm_one_key" });
+      blocked.notes = `Waiting on <ops>. ${"long ".repeat(60)}end`;
+      one.activityLog = [
+        { timestamp: now(), message: "File modify: a.ts" },
+        ...[1, 2, 3, 4, 5, 6].map((n) => ({ timestamp: now(), message: `Step ${n}` })),
+      ];
+      const items = [listItem(one, { activeTask: "First" }), listItem(two, { activeTask: "First" }), listItem(three, { blockedTasks: 1, blockedTask: "Key" })];
+      const page = openViewer({ docs: [one, two, three], items, hash });
+      await page.settle();
+      const peek = () => page.document.querySelector("#peek");
+      const title = () => peek()?.querySelector(".peek-title")?.textContent;
+      const focused = () => page.document.activeElement?.getAttribute("data-focus");
+      /** A key press where the focus is, as the keyboard does it. */
+      const key = async (name: string) => {
+        page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+        await page.settle();
+      };
+      const focus = (selector: string) => {
+        const el = page.document.querySelector(selector);
+        if (el instanceof page.window.HTMLElement) el.focus();
+      };
+      return { page, one, two, three, peek, title, focused, key, focus };
+    }
+
+    it("shows where a session stands without opening or seeing it", async () => {
+      const { page, peek, title, focus, key, focused } = await board();
+      const before = JSON.stringify(page.window.localStorage);
+      focus(card("mm_one"));
+      await key(" ");
+      expect(peek()?.hasAttribute("hidden")).toBe(false);
+      expect(peek()?.getAttribute("aria-label")).toBe("Peek at “Session mm_one”");
+      expect(title()).toBe("Session mm_one");
+      expect(peek()?.textContent).toContain("Waiting on <ops>.");
+      expect(peek()?.querySelector(".link-item-notes")?.textContent).toEndWith("end");
+      expect([...(peek()?.querySelectorAll(".activity-item") ?? [])].map((el) => el.lastElementChild?.textContent)).toEqual(["Step 1", "Step 2", "Step 3", "Step 4", "Step 5"]);
+      expect(focused()).toBe("card:mm_one");
+      expect(page.window.location.hash).toBe("#overview");
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      expect(JSON.stringify(page.window.localStorage)).toBe(before);
+
+      await key(" ");
+      expect(peek()?.hasAttribute("hidden")).toBe(true);
+      expect(focused()).toBe("card:mm_one");
+    });
+
+    it("moves between cards with the arrows, with or without the panel", async () => {
+      const { title, focus, key, focused } = await board();
+      focus(card("mm_one"));
+      await key("ArrowDown");
+      expect(focused()).toBe("card:mm_two");
+      expect(title()).toBeUndefined();
+      await key(" ");
+      await key("ArrowUp");
+      expect(title()).toBe("Session mm_one");
+      await key("ArrowLeft");
+      expect(title()).toBe("Session mm_three");
+      expect(focused()).toBe("card:mm_three");
+    });
+
+    it("opens from the card's button, and follows the arrows from inside the panel", async () => {
+      const { page, peek, title, key, focused } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      expect(focused()).toBeNull();
+      expect(page.document.activeElement?.id).toBe("peek");
+      expect(page.document.querySelector('[data-peek="mm_one"]')?.getAttribute("aria-expanded")).toBe("true");
+      await key("ArrowDown");
+      expect(title()).toBe("Session mm_two");
+      expect(focused()).toBeNull();
+      expect(page.document.activeElement?.id).toBe("peek");
+      await key("Escape");
+      expect(focused()).toBe("card:mm_two");
+    });
+
+    it("closes with Esc without clearing the open session's file highlight", async () => {
+      const { page, one, peek, key, focus } = await board("#mm_one");
+      const task = one.nodes[NodeId.parse("mm_one_first")];
+      task?.files.push({ path: "src/a.ts", action: "modify", changes: [], timestamp: now() });
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(one, { activeTask: "First" }) });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      page.click(".file-item .file-path");
+      const highlighted = () => page.document.querySelectorAll(".node-group.file-highlighted").length;
+      expect(highlighted()).toBe(1);
+      page.press("body", "o");
+      await page.settle();
+      focus(card("mm_two"));
+      await key(" ");
+      await key("Escape");
+      expect(peek()?.hasAttribute("hidden")).toBe(true);
+      expect(highlighted()).toBe(1);
+    });
+
+    it("opens the session with Enter or the button", async () => {
+      const { page, peek, key } = await board();
+      page.click('[data-peek="mm_two"]');
+      await page.settle();
+      await key("Enter");
+      expect(page.window.location.hash).toBe("#mm_two");
+      expect(peek()?.hasAttribute("hidden")).toBe(true);
+    });
+
+    it("updates live, and says when the session is deleted", async () => {
+      const { page, one, peek, title } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      const next = { ...one, updatedAt: Timestamp.parse(new Date(Date.parse(one.updatedAt) + 1000).toISOString()), activityLog: [{ timestamp: now(), message: "Fresh news" }] };
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      expect(peek()?.textContent).toContain("Fresh news");
+
+      page.emit({ type: "mindmap_deleted", id: "mm_one" });
+      await page.settle();
+      expect(peek()?.textContent).toContain("This session was deleted.");
+      expect(title()).toBe("Session mm_one");
+      expect(peek()?.querySelector("[data-peek-open]")).toBeNull();
+    });
+
+    /** Focus as a mouse or finger gives it: the pointer goes down, then the element takes focus. */
+    const pointAt = (page: ReturnType<typeof openViewer>, selector: string) => {
+      const el = page.document.querySelector(selector);
+      el?.dispatchEvent(new page.window.Event("pointerdown", { bubbles: true }));
+      if (el instanceof page.window.HTMLElement) el.focus();
+    };
+
+    it("leaves a click on another card to open it", async () => {
+      const { page, title } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      pointAt(page, card("mm_two"));
+      expect(title()).toBe("Session mm_one"); // moving the panel now would scroll the card from under the pointer
+      page.click(card("mm_two"));
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("goes down to the card that took a deleted one's place", async () => {
+      const { page, title, key } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      page.emit({ type: "mindmap_deleted", id: "mm_one" });
+      await page.settle();
+      await key("ArrowDown");
+      expect(title()).toBe("Session mm_two");
+    });
+
+    it("stays with a session that changes lane or is archived", async () => {
+      const { page, one, peek, title, key, focus, focused } = await board();
+      focus(card("mm_one"));
+      await key(" ");
+      const later = (ms: number) => Timestamp.parse(new Date(Date.parse(one.updatedAt) + ms).toISOString());
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem({ ...one, updatedAt: later(1000) }, { blockedTasks: 1, blockedTask: "Get a key" }) });
+      await page.settle();
+      expect(page.document.querySelector(".lane-blocked")?.textContent).toContain("Session mm_one");
+      expect(focused()).toBe("card:mm_one");
+      expect(page.document.querySelector('[data-peek="mm_one"]')?.getAttribute("aria-expanded")).toBe("true");
+      await key("ArrowDown"); // from its new place, at the top of that lane
+      expect(title()).toBe("Session mm_three");
+      await key("ArrowUp");
+      await key("ArrowRight");
+      expect(title()).toBe("Session mm_two");
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(one, { id: MindmapId.parse("mm_two"), title: "Session mm_two", archivedAt: later(2000) }) });
+      await page.settle();
+      expect(page.document.querySelector(card("mm_two"))).toBeNull();
+      expect(title()).toBe("Session mm_two");
+      expect(peek()?.querySelector(".peek-meta")?.textContent).toContain("archived");
+      expect(peek()?.querySelector("[data-peek-open]")).not.toBeNull();
+    });
+
+    it("announces through one live region, only when there's something new to say", async () => {
+      const { page, one, two, peek, key, focus } = await board();
+      const status = () => page.document.querySelector("#peek-status");
+      expect(status()?.getAttribute("role")).toBe("status");
+      focus(card("mm_one"));
+      await key(" ");
+      expect(status()?.textContent).toBe("Peeking at “Session mm_one”. Press Tab to read it.");
+      const said = status()?.firstChild;
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { activeTask: "Second" }) });
+      await page.settle();
+      expect(status()?.firstChild).toBe(said ?? null);
+      expect(peek()?.querySelector("[role]")).toBeNull();
+
+      page.emit({ type: "mindmap_deleted", id: one.id });
+      await page.settle();
+      expect(status()?.textContent).toBe("This session was deleted.");
+      await key("Escape");
+      expect(status()?.textContent).toBe("");
+    });
+
+    it("can be tabbed into from the peeked card, and out to carry on along the board", async () => {
+      const { page, key, focus, focused } = await board();
+      const tab = async (shiftKey = false) => {
+        page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+        await page.settle();
+      };
+      focus(card("mm_one"));
+      await key(" ");
+      await tab();
+      expect(page.document.activeElement?.id).toBe("peek");
+      await tab(true);
+      expect(focused()).toBe("card:mm_one");
+      await tab();
+      focus("[data-peek-open]"); // the panel's last control
+      await tab();
+      expect(focused()).toBe("peek:mm_one");
+    });
+
+    it("drops an answer that arrives after you moved on", async () => {
+      const { page, peek, title, key, focus } = await board();
+      page.server.hold("/api/mindmaps/mm_one");
+      focus(card("mm_one"));
+      await key(" ");
+      expect(peek()?.textContent).toContain("Loading…");
+      await key("ArrowDown");
+      page.server.release("/api/mindmaps/mm_one");
+      await page.settle();
+      expect(title()).toBe("Session mm_two");
+      expect(peek()?.textContent).not.toContain("Get a key");
+    });
+
+    it("says when a session can't be loaded, and tries again", async () => {
+      const { page, two, peek } = await board();
+      page.server.docs.splice(1, 1);
+      page.click('[data-peek="mm_two"]');
+      await page.settle();
+      expect(peek()?.querySelector(".peek-message")?.textContent).toContain("Couldn't load this session");
+      page.server.docs.push(two);
+      const retry = page.document.querySelector("[data-peek-retry]");
+      if (retry instanceof page.window.HTMLElement) retry.focus();
+      page.click("[data-peek-retry]");
+      await page.settle();
+      expect(page.document.activeElement?.id).toBe("peek");
+      expect(peek()?.querySelector(".peek-message")).toBeNull();
+      expect(peek()?.textContent).toContain("Now / Next");
     });
   });
 
@@ -1772,6 +2422,54 @@ describe("viewer page", () => {
       page.click("#mark-seen-btn");
       page.window.dispatchEvent(new page.window.Event("pagehide"));
       expect(JSON.parse(page.window.localStorage.getItem("synapse.seen.mm_one") ?? "{}")).toEqual({ at: later, nodes: {} });
+    });
+  });
+
+  describe("files two sessions changed", () => {
+    const worktree = (name: string) => ({ repoPath: "/code/app", workspacePath: `/code/app/.worktrees/${name}`, totalTasks: 2 });
+
+    function twoSessions() {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      one.workspacePath = "/code/app/.worktrees/one";
+      const task = one.nodes[NodeId.parse("mm_one_first")];
+      task?.files.push({ path: "/code/app/.worktrees/one/src/a.ts", action: "modify", changes: [], timestamp: now() });
+      const mine = listItem(one, { ...worktree("one"), changedPaths: ["src/a.ts"] });
+      const theirs = (changedPaths: string[]) => listItem(two, { ...worktree("two"), title: "Speed up <search>", changedPaths });
+      return { one, two, mine, theirs };
+    }
+
+    it("warns on the row and the changed file, and a live update adds and removes the warning", async () => {
+      const { one, two, mine, theirs } = twoSessions();
+      const page = openViewer({ docs: [one, two], items: [mine, theirs([])], hash: "#mm_one" });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      const note = () => page.document.querySelector("#sidebar-content .overlap-note");
+      expect(page.document.querySelector(".overlap-line")).toBeNull();
+      expect(note()).toBeNull();
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: theirs(["src/a.ts"]) });
+      expect(page.row("mm_one")?.querySelector(".overlap-line")?.textContent).toBe("⚠ 1 file also changed in “Speed up <search>”");
+      expect(page.row("mm_one")?.querySelector(".overlap-line")?.getAttribute("title")).toContain("src/a.ts");
+      expect(page.row("mm_two")?.querySelector(".overlap-line")?.textContent).toContain("Session mm_one");
+      expect(note()?.textContent).toBe("⚠ Also changed in Speed up <search>");
+      expect(note()?.querySelector("a")?.getAttribute("href")).toBe("#mm_two");
+      // It isn't counted as blocked.
+      expect(page.row("mm_one")?.querySelector(".session-badge")).toBeNull();
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: theirs(["src/b.ts"]) });
+      expect(page.document.querySelector(".overlap-line")).toBeNull();
+      expect(note()).toBeNull();
+    });
+
+    it("warns on the overview cards, and stops when the other session is deleted", async () => {
+      const { one, two, mine, theirs } = twoSessions();
+      const page = openViewer({ docs: [one, two], items: [mine, theirs(["src/a.ts"])], hash: "#overview" });
+      await page.settle();
+      const line = () => page.document.querySelector('.agent-card[data-session-id="mm_one"] .overlap-line');
+      expect(line()?.textContent).toBe("⚠ 1 file also changed in “Speed up <search>”");
+
+      page.emit({ type: "mindmap_deleted", id: "mm_two" });
+      expect(line()).toBeNull();
     });
   });
 

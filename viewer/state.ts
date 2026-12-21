@@ -40,6 +40,8 @@ export interface ViewerState {
   fileQuery: string;
   /** Whether auto-detected files are expanded in the sidebar. */
   showAutoFiles: boolean;
+  /** Whether the Changes tab leaves out the files marked "Viewed". */
+  hideViewed: boolean;
   /** How many rows of a file list are rendered. */
   fileLimit: number;
   /** Whether the Activity tab includes the watcher's entry for each file. */
@@ -75,6 +77,7 @@ export const state: ViewerState = {
   mapQuery: "",
   fileQuery: "",
   showAutoFiles: false,
+  hideViewed: false,
   fileLimit: FILE_PAGE,
   showFileEvents: false,
   collapsed: new Set(),

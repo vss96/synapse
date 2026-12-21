@@ -1,3 +1,4 @@
+import { printablePath } from "./model/printable-path.js";
 import { isTask, type ChangeKind, type LinkStyle, type NodeType, type TaskStatus } from "./model/kinds.js";
 import { ROOT_ID, type FileTouch, type MindmapDocument, type MindmapNode, type NodeId } from "./model/schema.js";
 
@@ -51,7 +52,7 @@ const mermaidString = (text: string): string => `"${text.replace(/\s+/g, " ").re
 const mermaidNodeLabel = (node: MindmapNode): string =>
   mermaidString(`${isTask(node) ? STATUS_GLYPH[node.status] : ""}${TYPE_ICON[node.type] ?? ""}${node.label}`);
 
-const mermaidFileLabel = (f: FileTouch): string => mermaidString(`${f.action.toUpperCase()} ${f.path}${f.lines ? `:${f.lines}` : ""}`);
+const mermaidFileLabel = (f: FileTouch): string => mermaidString(`${f.action.toUpperCase()} ${printablePath(f.path)}${f.lines ? `:${f.lines}` : ""}`);
 
 function toMermaid(doc: MindmapDocument): string {
   const lines: string[] = ["mindmap"];
@@ -135,7 +136,7 @@ function toFlowchart(doc: MindmapDocument): string {
 function toIndentedText(doc: MindmapDocument): string {
   const lines: string[] = [`# ${doc.title} (${doc.id})`];
   if (doc.workspacePath) {
-    lines.push(`Workspace: ${doc.workspacePath}`);
+    lines.push(`Workspace: ${printablePath(doc.workspacePath)}`);
   }
   lines.push("");
 
@@ -156,11 +157,11 @@ function toIndentedText(doc: MindmapDocument): string {
       lines.push(`${indent}   💬 ${node.notes}`);
     }
     for (const f of node.files) {
-      const from = f.action === "rename" ? `${f.previousPath} → ` : "";
+      const from = f.action === "rename" ? `${printablePath(f.previousPath)} → ` : "";
       const loc = f.lines ? `:${f.lines}` : "";
       const sym = f.symbols?.length ? ` (${f.symbols.join(", ")})` : "";
       const sum = f.summary ? ` — ${f.summary}` : "";
-      lines.push(`${indent}   📄 [${f.action.toUpperCase()}] ${from}${f.path}${loc}${sym}${sum}`);
+      lines.push(`${indent}   📄 [${f.action.toUpperCase()}] ${from}${printablePath(f.path)}${loc}${sym}${sum}`);
       if (f.action === "read") continue;
       for (const c of f.changes) {
         const name = c.kind === "rename" ? `${c.previousSymbol} → ${c.symbol}` : c.symbol;
