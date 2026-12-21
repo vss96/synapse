@@ -41,6 +41,7 @@ export function toggleShortcuts(): void {
 }
 
 byId("shortcuts-btn").addEventListener("click", toggleShortcuts);
+byId("help-btn").addEventListener("click", toggleShortcuts);
 byId("shortcuts-close").addEventListener("click", () => dialog.close());
 // A click on the backdrop lands on the dialog itself, and so does one on its padding: only one
 // outside the dialog's box is on the backdrop.

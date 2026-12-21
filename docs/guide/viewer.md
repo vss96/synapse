@@ -101,7 +101,8 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
 - **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
-- **?**: show or hide the legend.
+- **ⓘ**: show or hide the legend.
+- **?**: show the [keyboard shortcuts](#keyboard).
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
@@ -130,18 +131,18 @@ A file path or symbol matches every card that logged it, including the old names
 
 The viewer follows your system's light or dark setting.
 
-To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) below 1400 pixels wide, and the toolbar shows icons only below 1200. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **?**. The viewer remembers both. Clicking a card brings the side panel back.
+To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) below 1400 pixels wide, and the toolbar shows icons only below 1200. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The viewer remembers both. Clicking a card brings the side panel back.
 
 Below 900 pixels wide, for example in a side pane next to your editor, the layout changes:
 
 - The Inspector, Changes, and Activity tabs move below the canvas.
 - **☰** opens the session list as a drawer over the canvas. Picking a session, clicking outside the drawer, or pressing <kbd>Esc</kbd> closes it.
-- The legend starts closed. **?** opens it above the controls.
+- The legend starts closed. **ⓘ** opens it above the controls.
 - **◨** or <kbd>]</kbd> hides the panel below the canvas.
 
 ## Keyboard
 
-Press <kbd>?</kbd>, or click **⌨ Keyboard shortcuts** in the legend, to see these keys in the viewer.
+Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts** in the legend, to see these keys in the viewer.
 
 | Key | Where | What it does |
 |---|---|---|
