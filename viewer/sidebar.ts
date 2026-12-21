@@ -281,13 +281,16 @@ function activityHtml(doc: MindmapDocument): string {
     : "";
   // Newest first, under a heading for each day. Entries about a node that still exists jump to it.
   let day = "";
-  let dividerShown = newCount === 0;
+  // A line marks where the entries you'd already seen begin: below the last new one. New entries
+  // aren't always one block on top, since opening a card marks just its own entries seen.
+  let lastNew = -1;
+  shown.forEach((entry, i) => {
+    if (unseen.has(entry)) lastNew = i;
+  });
   const rows = shown
-    .map((entry) => {
+    .map((entry, i) => {
       const isNew = unseen.has(entry);
-      // The new entries are on top: a line marks where the ones you'd already seen begin.
-      const divider = !isNew && !dividerShown ? `<div class="activity-seen-divider">Seen before</div>` : "";
-      if (!isNew) dividerShown = true;
+      const divider = lastNew >= 0 && i === lastNew + 1 ? `<div class="activity-seen-divider">Seen before</div>` : "";
       const label = dayLabel(entry.timestamp);
       const heading = label === day && !divider ? "" : `<div class="section-title">${escXml(label)}</div>`;
       day = label;

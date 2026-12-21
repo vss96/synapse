@@ -1003,6 +1003,38 @@ describe("viewer page", () => {
       expect(page.document.querySelectorAll(".node-group.unseen").length).toBe(0);
     });
 
+    it("keeps the seen divider below every new entry after you open one of them", async () => {
+      const one = plan("mm_one");
+      one.activityLog.push({ timestamp: one.updatedAt, message: "Planned the work" });
+      const page = openViewer({ docs: [one] });
+      await page.settle();
+      const first = changed(one, "mm_one_first");
+      const next = changed(first, "mm_one_second");
+      next.activityLog.unshift(
+        { timestamp: next.updatedAt, message: "Finished the second step", nodeId: NodeId.parse("mm_one_second") },
+        { timestamp: first.updatedAt, message: "Finished the first step", nodeId: NodeId.parse("mm_one_first") },
+      );
+      page.server.docs[0] = next;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(next) });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+
+      // Opening the newest entry marks only its card seen: the older new entry stays new, under it.
+      page.click('.activity-item[data-jump-node="mm_one_second"]');
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="activity"]');
+      await page.settle();
+      const unseen = [...page.document.querySelectorAll(".activity-item.unseen")];
+      expect(unseen.map((el) => el.textContent?.includes("Finished the first step"))).toEqual([true]);
+      const dividers = page.document.querySelectorAll(".activity-seen-divider");
+      expect(dividers.length).toBe(1);
+      const divider = dividers[0];
+      if (!divider) throw new Error("no divider");
+      for (const item of unseen) expect(item.compareDocumentPosition(divider) & page.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(page.document.querySelector(".activity-seen-divider + .section-title + .activity-item")?.textContent).toContain("Planned the work");
+    });
+
     it("keeps changes that arrived behind the overview unseen when you go elsewhere", async () => {
       const [one, two] = [plan("mm_one"), plan("mm_two")];
       const page = openViewer({ docs: [one, two] });
