@@ -1212,6 +1212,39 @@
     color: var(--blue);
   }
 
+  .overview-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .overview-repo { display: flex; align-items: center; gap: 6px; }
+  .overview-repo select {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px 6px;
+  }
+  .overview-needs-me[aria-pressed="true"] {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
+    background: color-mix(in srgb, var(--blue) 10%, var(--panel));
+  }
+  .overview-empty .link-button {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--blue);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
   .overview-lanes {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

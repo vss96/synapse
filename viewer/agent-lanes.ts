@@ -4,6 +4,7 @@
  */
 
 import type { MindmapListItem } from "../src/model/schema.js";
+import { changedSince, type Seen } from "./seen.js";
 import { isFinished, isIdle } from "./session-filter.js";
 
 /** Left to right on the board: what needs you first, what's done last. */
@@ -30,6 +31,40 @@ export function sessionsByLane(items: readonly MindmapListItem[], nowMs: number)
   const lanes: Record<Lane, MindmapListItem[]> = { blocked: [], working: [], waiting: [], done: [] };
   for (const s of items) if (!s.archivedAt) lanes[laneOf(s, nowMs)].push(s);
   return lanes;
+}
+
+/** What the board shows: one repository's sessions or every one, and all of them or only those that need you. */
+export interface OverviewFilter {
+  /** A repository's path, "" for sessions outside one, or null for every repository. */
+  repo: string | null;
+  needsMe: boolean;
+}
+
+export const ALL_SESSIONS: OverviewFilter = { repo: null, needsMe: false };
+
+/** The repository a session is grouped under, as in the session list. */
+export const repoKey = (s: MindmapListItem): string => s.repoPath ?? s.workspacePath ?? "";
+
+/**
+ * Whether a session is waiting on you: an agent blocked on a question, or one that finished work you
+ * haven't looked at since (or never opened).
+ */
+export function needsYou(s: MindmapListItem, seen: Seen | undefined): boolean {
+  if (s.blockedTasks > 0) return true;
+  return isFinished(s) && (seen === undefined || changedSince(s, seen));
+}
+
+/** The sessions the board shows under `filter`. `seenOf` says what you've seen of each. */
+export function filterOverview(items: readonly MindmapListItem[], filter: OverviewFilter, seenOf: (id: string) => Seen | undefined): MindmapListItem[] {
+  return items.filter((s) => (filter.repo === null || repoKey(s) === filter.repo) && (!filter.needsMe || needsYou(s, seenOf(s.id))));
+}
+
+/** A filter read back from storage, or showing everything if it isn't one. */
+export function parseOverviewFilter(value: unknown): OverviewFilter {
+  if (typeof value !== "object" || value === null) return ALL_SESSIONS;
+  const repo: unknown = Reflect.get(value, "repo");
+  const needsMe: unknown = Reflect.get(value, "needsMe");
+  return { repo: typeof repo === "string" ? repo : null, needsMe: needsMe === true };
 }
 
 /** Something a live update changed that is worth telling someone who isn't looking at that session. */

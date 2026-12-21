@@ -1025,6 +1025,41 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
     });
 
+    it("filters by repository and by what needs you, and remembers it", async () => {
+      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const items = [
+        listItem(one, { ...inRepo("app"), activeTask: "First" }),
+        listItem(two, { ...inRepo("app"), blockedTasks: 1, blockedTask: "Second" }),
+        listItem(three, { ...inRepo("lib"), activeTask: "Third" }),
+      ];
+      const page = openViewer({ docs: [one, two, three], items, hash: "#overview" });
+      await page.settle();
+      const shown = () => [...page.document.querySelectorAll(".agent-card")].map((el) => el.getAttribute("data-session-id")).sort();
+      expect(shown()).toEqual(["mm_one", "mm_three", "mm_two"]);
+      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Needs me (1)");
+
+      const picker = page.document.querySelector("[data-overview-repo]");
+      if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no repository picker");
+      picker.value = "repo:/code/app";
+      picker.dispatchEvent(new page.window.Event("change", { bubbles: true }));
+      expect(shown()).toEqual(["mm_one", "mm_two"]);
+      expect(page.document.querySelector(".overview-shown")?.textContent).toBe("2 of 3 sessions");
+
+      page.click("[data-overview-needs-me]");
+      expect(shown()).toEqual(["mm_two"]);
+      expect(page.window.localStorage.getItem("synapse.overviewFilter")).toBe(JSON.stringify({ repo: "/code/app", needsMe: true }));
+    });
+
+    it("says when nothing needs you, and shows everything again", async () => {
+      const page = openViewer({ docs: [plan("mm_one")], items: [listItem(plan("mm_one"), { activeTask: "First" })], hash: "#overview" });
+      await page.settle();
+      page.click("[data-overview-needs-me]");
+      expect(page.document.querySelector(".overview-empty")?.textContent).toContain("Nothing needs you right now.");
+      page.click("[data-overview-all]");
+      expect(page.document.querySelectorAll(".agent-card").length).toBe(1);
+      expect(page.document.querySelector("[data-overview-needs-me]")?.getAttribute("aria-pressed")).toBe("false");
+    });
+
     it("toggles with its button and the o key, and comes back to the session that was open", async () => {
       const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
       await page.settle();
