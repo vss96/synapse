@@ -389,12 +389,18 @@ function updateActivityTab() {
 
 /** The answer box while an input method is composing in it: replacing the box would break that off. */
 let composing: HTMLTextAreaElement | null = null;
+/** Whether a redraw was held back for it. */
+let redrawWaiting = false;
 
 export function renderSidebar(doc: MindmapDocument | null): void {
   updateActivityTab();
   // Drawn when the composition ends. Only a redraw of the same task waits: another view is drawn at once.
   const sameBox = composing?.dataset.mindmap === doc?.id && composing?.dataset.reply === state.selectedNodeId && state.activeTab === "inspector";
-  if (composing && composing === document.activeElement && sameBox) return;
+  if (composing && composing === document.activeElement && sameBox) {
+    redrawWaiting = true;
+    return;
+  }
+  redrawWaiting = false;
   if (!doc) {
     content.innerHTML = `<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`;
     return;
@@ -509,8 +515,9 @@ content.addEventListener("compositionstart", (e) => {
 content.addEventListener("compositionend", (e) => {
   if (!composing || e.target !== composing) return;
   composing = null;
-  // Once the finished text is in, and the click that may have ended the composition has landed.
-  setTimeout(() => renderSidebar(state.currentDoc));
+  // Only if something changed: pressing the mouse on Copy reply ends the composition too, and replacing
+  // the button before the mouse is released would lose the click. Later, once the finished text is in.
+  if (redrawWaiting) setTimeout(() => renderSidebar(state.currentDoc));
 });
 
 content.addEventListener("input", onFileFilter);

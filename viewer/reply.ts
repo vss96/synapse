@@ -28,16 +28,25 @@ export const canReply = (answer: string): boolean => answer.trim() !== "";
 const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]+/gu;
 
 /**
+ * Characters that show nothing but that an agent still reads, so a whole sentence can hide in them. The
+ * joiners and the two emoji variation selectors stay, because real words and emoji are written with them.
+ */
+const INVISIBLE = /(?![\u200c\u200d\ufe0e\ufe0f])\p{Default_Ignorable_Code_Point}/gu;
+
+/** Text written by an agent as it looks on screen, on one line. */
+const visible = (text: string): string => text.replace(UNSEEN, " ").replace(INVISIBLE, "");
+
+/**
  * A title or label in quotes, on one line. The message is pasted as your own words, so text written by an
  * agent mustn't be able to end its quote or start a line that reads as yours.
  */
-const named = (text: string): string => JSON.stringify(text.replace(UNSEEN, " ").trim());
+const named = (text: string): string => JSON.stringify(visible(text).trim());
 
 /** The agent's notes, with every line marked as a quote. */
 const quoted = (text: string): string =>
   text
     .split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
-    .map((line) => `> ${line.replace(UNSEEN, " ")}`.trimEnd())
+    .map((line) => `> ${visible(line)}`.trimEnd())
     .join("\n");
 
 /** The message to paste to the agent. It reads the notes and label as they are now, not as when you started typing. */

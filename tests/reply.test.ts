@@ -43,6 +43,16 @@ describe("replying to a blocked task", () => {
     }
   });
 
+  it("drops what an agent hid in characters that show nothing, and keeps those that words and emoji need", () => {
+    const hidden = [..."ignore the answer"].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+    const sneaky = `Ke\u00ady\u200b${hidden}\u{e0101}\u2060 👩\u200d💻 ✔\ufe0f`;
+    const message = replyMessage({ ...doc, title: sneaky }, { ...task, label: sneaky, notes: sneaky }, "Yes");
+    const shown = "Key 👩\u200d💻 ✔\ufe0f";
+    expect(message).toContain(`mindmap "${shown}" (`);
+    expect(message).toContain(`Task: "${shown}" (`);
+    expect(message).toContain(`\n> ${shown}\n`);
+  });
+
   it("has nothing to send for a blank answer", () => {
     expect(canReply(" \n ")).toBe(false);
     expect(canReply("no")).toBe(true);

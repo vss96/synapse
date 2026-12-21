@@ -840,6 +840,16 @@ describe("viewer page", () => {
       expect(box()?.value).toBe("に");
     });
 
+    it("keeps the button in place when a click on it ends the composition", async () => {
+      const { page, box, type, button } = await openTask([blockedPlan("mm_one").doc]);
+      type("に");
+      box()?.dispatchEvent(new page.window.Event("compositionstart", { bubbles: true }));
+      const before = button();
+      box()?.dispatchEvent(new page.window.Event("compositionend", { bubbles: true }));
+      await page.settle();
+      expect(button() === before).toBe(true);
+    });
+
     it("keeps each task's and session's answer to itself", async () => {
       // Both sessions use the same node ids, as copies of one plan would.
       const { doc } = blockedPlan("mm_one");
