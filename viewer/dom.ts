@@ -26,7 +26,7 @@ export function serverJson<T>(json: string): T {
 
 /** Whether a key event's target is somewhere you type: there a key is text, not a shortcut. */
 export function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+  return (target instanceof HTMLInputElement && target.type !== "checkbox") || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
 }
 
 /**
@@ -61,7 +61,8 @@ export function escXml(s: unknown): string {
 export function setHtml(el: Element, html: string): void {
   const active = document.activeElement;
   const key = active && el.contains(active) ? active.getAttribute("data-focus") : null;
-  const caret = active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
+  // A checkbox has no caret, and browsers throw on setting one.
+  const caret = active instanceof HTMLInputElement && active.selectionStart !== null ? [active.selectionStart, active.selectionEnd] : null;
   const { scrollTop } = el;
   el.innerHTML = html;
   el.scrollTop = scrollTop;

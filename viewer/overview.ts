@@ -4,6 +4,7 @@ import type { MindmapListItem } from "../src/model/schema.js";
 import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, isStalled, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
+import { renderPeek } from "./peek.js";
 import { pins } from "./pin-store.js";
 import { PIN_MARK, pinnedFirst } from "./pins.js";
 import { groupSessions, repoName, worktreeName } from "./session-groups.js";
@@ -68,7 +69,9 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
   const stalled = isStalled(s, nowMs)
     ? `<div class="agent-stalled" title="Nothing has been logged and no file change picked up for this long. The agent may be on a long step, or it may have stopped.">⏸ Quiet for ${duration(nowMs - Date.parse(s.updatedAt))}</div>`
     : "";
+  // The peek button sits beside the link, not inside it: a link can't hold a button.
   return `
+    <div class="agent-card-wrap">
     <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
       <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${pins().includes(s.id) ? PIN_MARK : ""}<span>${escXml(s.title)}</span></div>
       <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(" · "))}</div>
@@ -78,10 +81,17 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
         <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
       </div>
       ${s.lastActivity ? `<div class="agent-last" title="Latest activity">↳ ${escXml(s.lastActivity)}</div>` : ""}
-    </a>`;
+    </a>
+    <button class="peek-btn" type="button" data-peek="${escXml(s.id)}" data-focus="peek:${escXml(s.id)}" aria-controls="peek" aria-expanded="false" aria-label="${escXml(`Peek at “${s.title}”`)}" title="Peek without opening ( Space )">◨</button>
+    </div>`;
 }
 
 export function renderOverview(): void {
+  drawBoard();
+  renderPeek(); // after the board: it marks the card it's about, and closes with the overview
+}
+
+function drawBoard(): void {
   overviewBtn.setAttribute("aria-pressed", String(state.overview));
   if (!state.overview) return;
   const nowMs = Date.now();
