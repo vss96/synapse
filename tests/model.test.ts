@@ -53,7 +53,7 @@ describe("model: parsing", () => {
     expect(CodeChange.safeParse({ kind: "rename", symbol: "b", previousSymbol: "a" }).success).toBe(true);
     expect(CodeChange.safeParse({ kind: "mystery", symbol: "b" }).success).toBe(false);
     expect(FileTouch.safeParse({ action: "rename", path: "b.ts", changes: [], timestamp: now() }).success).toBe(false);
-    expect(FileTouch.safeParse({ action: "modify", path: "b.ts", timestamp: now() }).success).toBe(false);
+    expect(FileTouch.safeParse({ action: "modify", path: "b.ts", changes: [{ symbol: "b" }], timestamp: now() }).success).toBe(false);
   });
 
   it("accepts a valid document and round-trips it", () => {
@@ -61,6 +61,14 @@ describe("model: parsing", () => {
     const task = addChild(doc, { type: "task", label: "Step", status: "in_progress" });
     addChild(doc, { type: "risk", label: "Race", parent: task.id });
     expect(MindmapDocument.parse(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+  });
+
+  it("loads edits logged without changes, as early versions wrote them", () => {
+    const doc = emptyDoc();
+    const task = addChild(doc, { type: "task", label: "Step" });
+    task.files.push(touch("modify"), touch("rename", "new.ts"));
+    const old: unknown = JSON.parse(JSON.stringify(doc, (key, value: unknown) => (key === "changes" ? undefined : value)));
+    expect(MindmapDocument.parse(old)).toEqual(doc);
   });
 
   it("rejects documents whose tree doesn't hold together", () => {
