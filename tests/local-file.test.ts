@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { ROOT_ID, now, type ChildNode, type MindmapDocument } from "../src/model/schema.js";
-import { isMindmapDocument } from "../viewer/local-file.js";
+import { readMindmapDocument } from "../viewer/local-file.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 describe("viewer local files", () => {
+  const isMindmapDocument = (value: unknown): boolean => readMindmapDocument(value) !== null;
   const roundTrip = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
   it("accepts a stored mindmap", () => {
@@ -96,5 +97,32 @@ describe("viewer local files", () => {
     }
     const broken = roundTrip(doc);
     expect(isMindmapDocument(JSON.parse(JSON.stringify(broken).replace('"files":[]', '"files":"none"')))).toBe(false);
+  });
+
+  const edits = [
+    { path: "a.ts", action: "create", timestamp },
+    { path: "b.ts", action: "modify", timestamp },
+    { path: "c.ts", action: "delete", timestamp },
+    { path: "d.ts", action: "rename", previousPath: "old.ts", timestamp },
+  ];
+
+  it("gives early versions' file edits the empty change list they were written without", () => {
+    const file = tweaked((_, task) => Reflect.set(task, "files", [...edits, { path: "e.ts", action: "read", timestamp }]));
+    const doc = readMindmapDocument(file);
+    const files = Object.values(doc?.nodes ?? {}).flatMap((node) => node.files);
+    expect(files.map((f) => ("changes" in f ? f.changes : "none"))).toEqual([[], [], [], [], "none"]);
+  });
+
+  it("still refuses a change list that isn't one, and leaves a refused file as it was", () => {
+    for (const changes of [null, "none", {}, [null]]) {
+      expect(isMindmapDocument(tweaked((_, task) => Reflect.set(task, "files", [{ path: "a.ts", action: "modify", changes, timestamp }])))).toBe(false);
+    }
+    const file = tweaked((doc, task) => {
+      Reflect.set(task, "files", edits);
+      Reflect.set(doc, "links", [null]);
+    });
+    const before = JSON.stringify(file);
+    expect(isMindmapDocument(file)).toBe(false);
+    expect(JSON.stringify(file)).toBe(before);
   });
 });
