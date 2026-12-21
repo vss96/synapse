@@ -543,7 +543,8 @@
 
   .session-item:hover .session-action,
   .session-action:focus-visible { opacity: 1; }
-  @media (hover: none) { .session-action { opacity: 1; } }
+  /* Always shown on touch, so a long worktree name is cut off before the two buttons, not under them. */
+  @media (hover: none) { .session-action { opacity: 1; } .session-sub { padding-right: 108px; } }
   .session-action:hover { background: var(--control-hover); color: var(--text); }
   .session-action.danger:hover { color: var(--c-blocked); border-color: var(--c-blocked); }
 
@@ -728,6 +729,8 @@
     flex-shrink: 0;
   }
   .session-item.unseen .session-title-text, .agent-card.unseen .agent-title { font-weight: 700; }
+  .pin-mark { display: inline-flex; margin-top: 3px; flex-shrink: 0; color: var(--muted); }
+  .pin-mark svg { width: 10px; height: 10px; fill: currentColor; }
   .catch-up:not([disabled]) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); }
   .controls [hidden] { display: none; }
 

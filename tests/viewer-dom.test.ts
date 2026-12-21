@@ -493,6 +493,129 @@ describe("viewer page", () => {
     });
   });
 
+  describe("pinned sessions", () => {
+    function threeSessions(hash = "", fields: Partial<MindmapListItem> = {}) {
+      const [a, b, c] = [plan("mm_a"), plan("mm_b"), plan("mm_c")];
+      return openViewer({ docs: [a, b, c], items: [listItem(a, inRepo("one")), listItem(b, inRepo("two")), listItem(c, { ...inRepo("one"), ...fields })], hash });
+    }
+    const pin = (page: ReturnType<typeof openViewer>, id: string) => page.click(`.session-item[data-session-id="${id}"] [data-action="pin"]`);
+    const groupNames = (page: ReturnType<typeof openViewer>) => [...page.document.querySelectorAll(".session-group-name")].map((el) => el.textContent);
+    const marked = (page: ReturnType<typeof openViewer>) => [...page.document.querySelectorAll(".session-item:has(.pin-mark)")].map((el) => el.getAttribute("data-session-id"));
+    const stored = (page: ReturnType<typeof openViewer>) => page.window.localStorage.getItem("synapse.pins");
+
+    it("shows them first, in the order pinned, and takes them out of their repository's group", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      expect(groupNames(page)).toEqual(["Pinned", "one"]);
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+      expect(page.row("mm_b")?.querySelector(".session-sub")?.textContent).toContain("two");
+      expect(page.row("mm_b")?.querySelector('[data-action="pin"]')?.textContent).toBe("Unpin");
+      expect(marked(page)).toEqual([]);
+      expect(stored(page)).toBe(JSON.stringify(["mm_b", "mm_c"]));
+
+      page.click("#recent-toggle");
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+      expect(marked(page)).toEqual(["mm_b", "mm_c"]);
+
+      // Filter results keep their own order.
+      page.type("#session-search", "session");
+      expect(order(page)).toEqual(["mm_a", "mm_b", "mm_c"]);
+      expect(marked(page)).toEqual(["mm_b", "mm_c"]);
+      page.type("#session-search", "");
+      page.click("#recent-toggle");
+
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      expect(groupNames(page)).toEqual(["one", "two"]);
+    });
+
+    it("puts them first in their overview lane, marked and without a pin button", async () => {
+      const page = threeSessions("#overview");
+      await page.settle();
+      pin(page, "mm_c");
+      const cards = [...page.document.querySelectorAll(".agent-card")];
+      expect(cards.map((el) => el.getAttribute("data-session-id"))).toEqual(["mm_c", "mm_a", "mm_b"]);
+      expect(cards.map((el) => el.querySelector(".pin-mark") !== null)).toEqual([true, false, false]);
+      expect(page.document.querySelector("#overview [data-action]")).toBeNull();
+    });
+
+    it("moves a row as soon as it's pinned, even while the list is held", async () => {
+      const page = threeSessions();
+      await page.settle();
+      page.document.querySelector("#session-list")?.dispatchEvent(new page.window.Event("pointerenter"));
+      pin(page, "mm_b");
+      expect(order(page)).toEqual(["mm_b", "mm_a", "mm_c"]);
+    });
+
+    it("steps through the list as shown with Alt and the arrows", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      page.document.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_b");
+    });
+
+    it("picks up pins from another tab, but not under the pointer", async () => {
+      const page = threeSessions();
+      await page.settle();
+      const list = page.document.querySelector("#session-list");
+      const elsewhere = () => {
+        page.window.localStorage.setItem("synapse.pins", JSON.stringify(["mm_b"]));
+        page.window.dispatchEvent(new page.window.StorageEvent("storage", { key: "synapse.pins" }));
+      };
+      list?.dispatchEvent(new page.window.Event("pointerenter"));
+      elsewhere();
+      expect(order(page)).toEqual(["mm_a", "mm_c", "mm_b"]);
+      list?.dispatchEvent(new page.window.Event("pointerleave"));
+      expect(order(page)).toEqual(["mm_b", "mm_a", "mm_c"]);
+    });
+
+    it("leaves them out of a group's Archive done", async () => {
+      const [a, b] = [plan("mm_a"), plan("mm_b")];
+      const done = { ...inRepo("one"), totalTasks: 1, completedTasks: 1 };
+      const page = openViewer({ docs: [a, b], items: [listItem(a, done), listItem(b, done)] });
+      await page.settle();
+      pin(page, "mm_a");
+      page.click("[data-archive-finished]");
+      await page.settle();
+      expect(page.server.archived).toEqual([["mm_b", true]]);
+    });
+
+    it("leaves out one pinned in another tab, even while the list is held", async () => {
+      const [a, b] = [plan("mm_a"), plan("mm_b")];
+      const done = { ...inRepo("one"), totalTasks: 1, completedTasks: 1 };
+      const page = openViewer({ docs: [a, b], items: [listItem(a, done), listItem(b, done)] });
+      await page.settle();
+      page.document.querySelector("#session-list")?.dispatchEvent(new page.window.Event("pointerenter"));
+      page.window.localStorage.setItem("synapse.pins", JSON.stringify(["mm_a"]));
+      page.window.dispatchEvent(new page.window.StorageEvent("storage", { key: "synapse.pins" }));
+      expect(page.document.querySelector("[data-archive-finished]")?.textContent).toBe("Archive 1 done");
+      page.click("[data-archive-finished]");
+      await page.settle();
+      expect(page.server.archived).toEqual([["mm_b", true]]);
+    });
+
+    it("gives an archived session its place back when restored, and drops the pin of a deleted one", async () => {
+      const page = threeSessions();
+      await page.settle();
+      pin(page, "mm_b");
+      pin(page, "mm_c");
+      page.click('.session-item[data-session-id="mm_b"] [data-action="archive"]');
+      await page.settle();
+      expect(order(page)).toEqual(["mm_c", "mm_a"]);
+      page.click(".toast button");
+      await page.settle();
+      expect(order(page)).toEqual(["mm_b", "mm_c", "mm_a"]);
+
+      page.emit({ type: "mindmap_deleted", id: "mm_b" });
+      await page.settle();
+      expect(stored(page)).toBe(JSON.stringify(["mm_c"]));
+    });
+  });
+
   describe("the Activity tab", () => {
     const entries = (page: ReturnType<typeof openViewer>) => [...page.document.querySelectorAll(".activity-item")].map((el) => el.textContent ?? "");
     const toggle = "[data-toggle-file-events]";

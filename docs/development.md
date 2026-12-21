@@ -75,6 +75,8 @@ viewer/
   search.ts        Matching cards for the find box (pure, unit-tested)
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)
+  pins.ts          Pinned sessions: their order and group (pure, unit-tested)
+  pin-store.ts     Remembering the pinned sessions in the browser
   agent-lanes.ts   The overview's lanes, and which live changes to announce (pure, unit-tested)
   seen.ts          What changed since you last looked at a session (pure, unit-tested)
   seen-store.ts    Remembering what you've seen of each session in the browser
