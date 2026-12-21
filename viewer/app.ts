@@ -6,7 +6,7 @@ import type { MindmapDocument } from "../src/model/schema.js";
 import { setViewMode, showNode } from "./canvas.js";
 import { saveCollapsed } from "./collapse.js";
 import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
-import { byId, errorMessage, serverJson } from "./dom.js";
+import { byId, errorMessage, serverJson, shortcutBlocked } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { isMindmapDocument } from "./local-file.js";
@@ -14,6 +14,7 @@ import { attentionChange, tabTitle } from "./agent-lanes.js";
 import { notify } from "./notify.js";
 import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
+import "./shortcuts.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
 import { onRender, render, state, unseenCards } from "./state.js";
 import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
@@ -117,9 +118,7 @@ markSeenBtn.onclick = () => {
 };
 
 document.addEventListener("keydown", (e) => {
-  const t = e.target;
-  const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
-  if (e.key === "n" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !state.overview) catchUp();
+  if (e.key === "n" && !shortcutBlocked(e) && !e.metaKey && !e.ctrlKey && !e.altKey && !state.overview) catchUp();
 });
 
 // What you had on screen counts as seen once you leave, by closing or reloading the tab too.

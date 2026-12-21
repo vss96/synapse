@@ -24,6 +24,19 @@ export function serverJson<T>(json: string): T {
   return JSON.parse(json) as T;
 }
 
+/** Whether a key event's target is somewhere you type: there a key is text, not a shortcut. */
+export function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+}
+
+/**
+ * Whether a global shortcut should leave this key alone: you're typing, or a dialog is open. An open
+ * modal dialog makes the page behind it inert, so its shortcuts must not act on it either.
+ */
+export function shortcutBlocked(e: KeyboardEvent): boolean {
+  return isTyping(e.target) || document.querySelector("dialog[open]") !== null;
+}
+
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

@@ -10,7 +10,8 @@ import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
 import { matchingFile } from "./search.js";
-import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state } from "./state.js";
+import { markAllSeen } from "./seen-store.js";
+import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
 import { dayLabel } from "./time.js";
 import { toast } from "./toast.js";
 
@@ -301,24 +302,38 @@ function activityHtml(doc: MindmapDocument): string {
     ? `<button class="file-group-toggle" data-toggle-file-events data-focus="toggle-file-events" aria-expanded="${state.showFileEvents}">${state.showFileEvents ? "▾" : "▸"} Auto-detected file changes (${fileEvents})</button>`
     : "";
   const empty = shown.length === 0 ? `<div style="color:var(--muted);font-size:12.5px;">Only auto-detected file changes so far.</div>` : "";
+  const unseen = new Set(unseenActivity());
+  const newCount = shown.filter((entry) => unseen.has(entry)).length;
+  const summary = newCount
+    ? `<div class="activity-new-summary"><span class="unseen-dot"></span>${newCount} new since you last looked <button class="link-button" data-mark-seen>Mark seen</button></div>`
+    : "";
   // Newest first, under a heading for each day. Entries about a node that still exists jump to it.
   let day = "";
+  // A line marks where the entries you'd already seen begin: below the last new one. New entries
+  // aren't always one block on top, since opening a card marks just its own entries seen.
+  let lastNew = -1;
+  shown.forEach((entry, i) => {
+    if (unseen.has(entry)) lastNew = i;
+  });
   const rows = shown
-    .map((entry) => {
+    .map((entry, i) => {
+      const isNew = unseen.has(entry);
+      const divider = lastNew >= 0 && i === lastNew + 1 ? `<div class="activity-seen-divider">Seen before</div>` : "";
       const label = dayLabel(entry.timestamp);
-      const heading = label === day ? "" : `<div class="section-title">${escXml(label)}</div>`;
+      const heading = label === day && !divider ? "" : `<div class="section-title">${escXml(label)}</div>`;
       day = label;
       const time = new Date(entry.timestamp);
       const body = `
-        <div class="activity-time" title="${escXml(time.toLocaleString())}">${escXml(time.toLocaleTimeString())}</div>
+        <div class="activity-time" title="${escXml(time.toLocaleString())}">${escXml(time.toLocaleTimeString())}${isNew ? ` <span class="activity-new">new</span>` : ""}</div>
         <div>${escXml(entry.message)}</div>`;
       const node = entry.nodeId ? nodeById(doc, entry.nodeId) : undefined;
+      const classes = `activity-item${isNew ? " unseen" : ""}`;
       return node
-        ? `${heading}<button class="activity-item ${node.id === state.selectedNodeId ? "active" : ""}" data-jump-node="${escXml(node.id)}" data-focus="activity:${escXml(entry.timestamp)}:${escXml(node.id)}" title="Show “${escXml(node.label)}” on the map">${body}</button>`
-        : `${heading}<div class="activity-item">${body}</div>`;
+        ? `${divider}${heading}<button class="${classes} ${node.id === state.selectedNodeId ? "active" : ""}" data-jump-node="${escXml(node.id)}" data-focus="activity:${escXml(entry.timestamp)}:${escXml(node.id)}" title="Show “${escXml(node.label)}” on the map">${body}</button>`
+        : `${divider}${heading}<div class="${classes}">${body}</div>`;
     })
     .join("");
-  return `${toggle}${empty}${rows}`;
+  return `${toggle}${summary}${empty}${rows}`;
 }
 
 const content = byId("sidebar-content");
@@ -333,12 +348,24 @@ function sidebarHtml(doc: MindmapDocument): string {
 /** What the panel showed last time: the scroll position only means something for the same thing. */
 let shownView = "";
 
+const activityTab = document.querySelector<HTMLElement>('.sidebar-tab[data-tab="activity"]');
+
+/** The Activity tab counts what's new since you last looked. */
+function updateActivityTab() {
+  if (!activityTab) return;
+  const shown = unseenActivity().filter((entry) => state.showFileEvents || !isFileEvent(entry)).length;
+  activityTab.textContent = shown ? `Activity (${shown} new)` : "Activity";
+  activityTab.classList.toggle("has-new", shown > 0);
+}
+
 export function renderSidebar(doc: MindmapDocument | null): void {
+  updateActivityTab();
   if (!doc) {
     content.innerHTML = `<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`;
     return;
   }
   setHtml(content, sidebarHtml(doc));
+  updateActivityTab();
   const view = `${doc.id} ${state.activeTab} ${state.activeTab === "inspector" ? state.selectedNodeId : ""}`;
   if (view !== shownView) content.scrollTop = 0;
   shownView = view;
@@ -363,6 +390,11 @@ async function copyId(id: string) {
 
 content.addEventListener("click", (e) => {
   if (!(e.target instanceof Element)) return;
+  if (e.target.closest("[data-mark-seen]")) {
+    if (state.currentDoc && state.currentDoc.id === state.currentId) markAllSeen(state.currentDoc);
+    render();
+    return;
+  }
   // The editor opens the file; the card shouldn't also highlight it.
   if (e.target.closest(".open-file, .editor-picker")) return;
   const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
