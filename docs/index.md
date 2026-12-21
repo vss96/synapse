@@ -37,8 +37,25 @@ features:
     details: Each mindmap is a JSON file on your machine. There is no account and no cloud service.
 ---
 
+<script setup>
+import { onMounted, ref } from 'vue'
+import { withBase } from 'vitepress'
+
+const demo = ref()
+
+// Autoplay from a script rather than the attribute, so it never starts for people who ask for less motion.
+onMounted(() => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  demo.value.muted = true
+  // A browser may refuse autoplay. The poster and the controls are still there.
+  demo.value.play().catch(() => {})
+})
+</script>
+
 <div style="max-width: 1152px; margin: 48px auto 0;">
 
-![Split view: the plan tree next to the agent's code mental model](./screenshots/split-view.png)
+<video ref="demo" :src="withBase('/demo.mp4')" :poster="withBase('/demo-poster.jpg')" width="1920" height="1080" muted playsinline loop controls preload="metadata" style="display: block; width: 100%; height: auto; border: 1px solid var(--vp-c-divider); border-radius: 8px;" aria-label="Silent demo of the Synapse viewer: an agent's plan and code mental model, answering a waiting agent directly, and an overview of several agents"></video>
+
+In the demo, an agent's plan fills in live and its mental model of the code appears, a waiting agent gets its answer sent straight from the viewer, and the overview shows which agents need you and which ones changed the same file.
 
 </div>
