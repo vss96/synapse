@@ -33,6 +33,12 @@ Each card shows the session's repository and worktree, when it last changed, its
 
 Above the lanes, **Repository** shows one repository's sessions, and **Blocked or unseen** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Blocked or unseen (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
 
+### Peek
+
+To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now / Next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
+
+While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> within a lane, <kbd>←</kbd> and <kbd>→</kbd> between lanes. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
+
 The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
 
 ### When a session needs you
@@ -167,8 +173,11 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
 | <kbd>⌥</kbd> <kbd>↑</kbd> / <kbd>⌥</kbd> <kbd>↓</kbd> | Anywhere | Previous or next session |
 | <kbd>Enter</kbd> | On a session title | Open that session |
+| <kbd>Space</kbd> | On an overview card | Peek at its session, or close peek |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>←</kbd> / <kbd>→</kbd> | On an overview card | Go to another card; peek follows |
+| <kbd>Enter</kbd> | On an overview card | Open that session |
 | <kbd>]</kbd> | Anywhere | Show or hide the side panel |
-| <kbd>Esc</kbd> | Anywhere | Close the session drawer, or clear a file or change-kind highlight |
+| <kbd>Esc</kbd> | Anywhere | Close the session drawer or peek, or clear a file or change-kind highlight |
 | <kbd>←</kbd> / <kbd>→</kbd> | On a card | Go to its parent, or to its first child |
 | <kbd>↑</kbd> / <kbd>↓</kbd> | On a card | Go to the previous or next sibling |
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | On a card | Open it in the Inspector |

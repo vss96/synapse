@@ -3,7 +3,6 @@
 import { aggregateFiles, isAutoDetected, isFileEvent, touchChanges, type AggregatedFile } from "../src/model/file-stats.js";
 import { isChangeKind, isTask } from "../src/model/kinds.js";
 import type { ActivityEntry, CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
-import { fileLogText } from "./activity-text.js";
 import { revealHighlighted, showNode } from "./canvas.js";
 import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
@@ -12,6 +11,7 @@ import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
+import { activityMessageHtml, nowNextTasks, taskLineHtml } from "./session-parts.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
 import { dayLabel } from "./time.js";
 import { toast } from "./toast.js";
@@ -144,16 +144,6 @@ function breadcrumbHtml(doc: MindmapDocument, node: MindmapNode): string {
   return `<nav class="breadcrumb" aria-label="Parent nodes">${crumbs.join(`<span aria-hidden="true">›</span>`)}</nav>`;
 }
 
-/** An entry's message: a file entry as in the Changes tab, a status change with its status's icon. */
-function activityMessageHtml(entry: ActivityEntry, node: MindmapNode | undefined): string {
-  const file = fileLogText(entry, node?.label);
-  if (file) {
-    const on = file.on === undefined ? "" : `<div class="activity-on">on ${escXml(file.on)}</div>`;
-    return `<div><span class="action-badge ${toneClass(file.action)}">${escXml(file.action)}</span> ${escXml(file.text)}</div>${on}`;
-  }
-  return `<div>${entry.status ? `${statusIconHtml(entry.status)} ` : ""}${escXml(entry.message)}</div>`;
-}
-
 /** The node's children, and what their whole branch adds up to. */
 function childrenHtml(doc: MindmapDocument, node: MindmapNode): string {
   const children = node.children.flatMap((id) => doc.nodes[id] ?? []);
@@ -193,23 +183,19 @@ function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
 }
 
 /** One task in the Now / Next summary: a button that shows it on the map, with its notes when they say why. */
-function nowNextRow(task: TaskNode, label: string, showNotes: boolean) {
+function nowNextRow(task: TaskNode, label: string) {
   return `
     <button class="link-item now-next-item ${toneClass(task.status)}" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
-      <span class="link-item-line"><span class="now-next-label">${escXml(label)}</span> ${escXml(task.label)}</span>
-      ${showNotes && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
+      ${taskLineHtml(task, label)}
+      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
     </button>`;
 }
 
 /** Where the session stands: what's blocked and why, what the agent is doing, and what's next. */
 function nowNextHtml(doc: MindmapDocument): string {
-  const { blocked, working, next, done } = nowNext(doc);
-  if (done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
-  const rows = [
-    ...blocked.map((t) => nowNextRow(t, "✖ Blocked", true)),
-    ...working.map((t) => nowNextRow(t, "◐ Now", false)),
-    ...(next ? [nowNextRow(next, "○ Next", false)] : []),
-  ];
+  const summary = nowNext(doc);
+  if (summary.done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
+  const rows = nowNextTasks(summary).map(({ task, label }) => nowNextRow(task, label));
   return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
 }
 

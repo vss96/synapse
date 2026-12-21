@@ -51,6 +51,7 @@ viewer/
   sidebar.ts       The Inspector, Changes and Activity tabs
   sessions.ts      The session list, and opening sessions
   overview.ts      The overview board of every session
+  peek.ts          The panel that shows where a session on the overview stands, without opening it
   notify.ts        Desktop notifications, behind the bell in the header
   find.ts          The find box
   panels.ts        Showing and hiding the session list, sidebar and legend
@@ -73,6 +74,8 @@ viewer/
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
+  peek-nav.ts      Where the arrow keys go on the overview board (pure, unit-tested)
+  session-parts.ts Now / Next and activity entries, shared by the Inspector and peek
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)

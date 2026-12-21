@@ -1402,6 +1402,60 @@
 
   .agent-card .session-progress { margin-top: 8px; }
 
+  /* Peek: a card's button, and the panel it opens over the right of the board. */
+  .agent-card-wrap { position: relative; }
+  .agent-card-wrap .agent-title { padding-right: 24px; }
+  .agent-card-wrap.peeked .agent-card { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .peek-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--muted);
+    opacity: 0;
+  }
+  .peek-btn:hover { background: var(--control-hover); color: var(--text); }
+  .agent-card-wrap:hover .peek-btn, .agent-card-wrap:focus-within .peek-btn, .agent-card-wrap.peeked .peek-btn { opacity: 1; }
+  @media (hover: none) {
+    .peek-btn { opacity: 1; width: 32px; height: 30px; }
+    .agent-card-wrap .agent-title { padding-right: 30px; }
+  }
+
+  .peek {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(380px, 100%);
+    overflow-y: auto;
+    padding: 14px 16px;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    box-shadow: 0 0 24px var(--shadow);
+    z-index: 20;
+  }
+  .peek[hidden] { display: none; }
+  /* The board makes room, so the card being peeked at is never behind the panel. */
+  body.peek-open .overview { padding-right: 396px; }
+  body.peek-open .overview-lanes { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
+  .peek-head { display: flex; align-items: flex-start; gap: 8px; }
+  .peek-title { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+  .peek-close { flex-shrink: 0; padding: 3px 9px; }
+  .peek-meta { margin: 4px 0 10px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .peek-open-session { margin-bottom: 14px; }
+  .peek-task { cursor: default; }
+  .peek-task .link-item-notes { white-space: pre-wrap; }
+  .peek-task:hover { border-color: var(--border-soft); border-left-color: var(--c); }
+  .peek-empty, .peek-message { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+  .peek-message { color: var(--text); overflow-wrap: anywhere; }
+
   /* ── Controls & Legend ── */
   /* Along the bottom of the canvas. The legend moves above the controls rather than shrink too far,
      and only these two take the mouse, so cards can be clicked in the gap between them. */
@@ -1701,6 +1755,18 @@
     }
     .legend { flex-basis: 100%; max-width: none; }
     .canvas-bottom { left: 10px; right: 10px; bottom: 10px; }
+
+    /* No room beside the board: peek is a sheet along the bottom. */
+    .peek {
+      top: auto;
+      left: 0;
+      width: auto;
+      height: 62%;
+      border-left: none;
+      border-top: 1px solid var(--border);
+      border-radius: 12px 12px 0 0;
+    }
+    body.peek-open .overview { padding-right: 16px; padding-bottom: 60vh; scroll-padding-bottom: 60vh; }
   }
 </style>
 </head>
@@ -1807,6 +1873,8 @@
   </div>
 
   <main id="overview" class="overview" aria-label="Overview of every session"></main>
+
+  <aside id="peek" class="peek" role="dialog" aria-modal="false" tabindex="-1" hidden></aside>
 
   <aside id="sidebar">
     <div class="sidebar-tabs" role="tablist" aria-label="Details">
