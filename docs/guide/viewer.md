@@ -244,7 +244,7 @@ Entries logged since you [last looked](#what-changed-since-you-last-looked) are 
 ## Other buttons
 
 - **↻ Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
-- **📁 Open** loads a mindmap JSON file from disk to view it. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
+- **📁 Open** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
 
 The **Live** pill in the header changes to **Reconnecting…** if the viewer loses its connection to the viewer server.
 

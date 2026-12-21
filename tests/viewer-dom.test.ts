@@ -196,6 +196,24 @@ describe("viewer page", () => {
     expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_good");
   });
 
+  it("opens a mindmap file from an early version, whose file edits list no changes", async () => {
+    const page = openViewer({ docs: [plan("mm_one")] });
+    await page.settle();
+    const old = plan("mm_old");
+    const task = old.nodes[NodeId.parse("mm_old_first")];
+    Reflect.set(task ?? {}, "files", [{ path: "src/old.ts", action: "modify", timestamp: now() }]);
+    const input = page.document.querySelector("#file-upload");
+    const file = new page.window.File([JSON.stringify(old)], "old.json");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input?.dispatchEvent(new page.window.Event("change"));
+    await page.settle();
+    expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_old");
+    page.click('.node-group[data-node-id="mm_old_first"]');
+    expect(page.document.querySelector("#sidebar-content .file-item")?.textContent).toContain("old.ts");
+    page.click('.sidebar-tab[data-tab="files"]');
+    expect(page.document.querySelector("#sidebar-content")?.textContent).toContain("old.ts");
+  });
+
   it("updates one row from a live event without reading the whole list again", async () => {
     const [one, two] = [plan("mm_one"), plan("mm_two")];
     const page = openViewer({ docs: [one, two] });
