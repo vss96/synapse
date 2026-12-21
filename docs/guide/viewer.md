@@ -197,11 +197,11 @@ The **Changes** tab lists every file in the session:
 - **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via").
 - **Read for Context**: files the agent only read.
 
-To keep track of what you've reviewed, tick **Viewed** on a changed file. The file collapses to its header, and the title counts your progress, for example **Changed Files (28) · 5 viewed**. The count covers every changed file that the filters leave, auto-detected ones included. **Hide viewed** leaves only what's left to review.
+To keep track of what you've reviewed, tick **Viewed** on a changed file. The file collapses to its header, and the title counts your progress, for example **Changed Files (28) · 5 viewed**. The count covers every changed file that the filters leave, auto-detected ones included. **Hide viewed** leaves only what's left to review. A file whose cards are highlighted on the map stays listed until you clear the highlight.
 
 If the file is changed again after you marked it, the mark clears and the file says **Changed since viewed**. Reading a file doesn't count as a change. **Sync Git** records every uncommitted file again, so it clears the marks on those files, even ones whose contents are the same.
 
-Your browser remembers the marks for each session, up to 5,000 marks altogether, dropping the oldest first. Marks on a file opened from disk last only until you open it again or reload the page. They have nothing to do with [what's changed since you last looked](#what-changed-since-you-last-looked).
+Your browser remembers the marks for each session, up to 5,000 marks altogether. Past that, the session you marked in longest ago loses its marks first. Marks on a file opened from disk last only until you open it again or reload the page. They have nothing to do with [what's changed since you last looked](#what-changed-since-you-last-looked).
 
 The files an agent logged come first. Files found only by the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) or a git sync are collapsed behind **Auto-detected files (N)**, and the tab label counts them separately, for example **Changes (6 +240)**. Lists show 50 files at a time with a button for more, and a list of 10 or more has a box to filter it by path.
 

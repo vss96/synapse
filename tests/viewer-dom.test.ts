@@ -1114,6 +1114,40 @@ describe("viewer page", () => {
       expect(page.document.activeElement?.getAttribute("data-focus")).toBe("hide-viewed");
     });
 
+    it("moves focus on to the file that takes the hidden one's place, past the first page", async () => {
+      const { doc, task } = reviewed();
+      task.files.length = 0;
+      for (let i = 10; i < 70; i++) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:${89 - i < 60 ? String(89 - i).padStart(2, "0") : "59"}.000Z`);
+        task.files.push({ path: `src/f${i}.ts`, action: "modify", changes: [], timestamp });
+      }
+      const page = await openChanges(doc);
+      const shown = () => page.rows();
+      page.tick(`${shown()[0]}`);
+      page.click("[data-hide-viewed]");
+      const last = `${shown()[49]}`;
+      page.tick(last);
+      expect(shown()).not.toContain(last);
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe(`${shown()[49]}`);
+    });
+
+    it("keeps a highlighted file's row while its cards are highlighted, though it's viewed and hidden", async () => {
+      const page = await openChanges(reviewed().doc);
+      const row = '.file-item[data-file-path="src/a.ts"]';
+      page.click(row);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/a.ts", "src/b.ts"]);
+      expect(page.document.querySelector(`${row}.viewed.active-highlight`)).not.toBeNull();
+
+      const button = page.document.querySelector('[data-focus="file:src/a.ts"]');
+      if (button instanceof page.window.HTMLButtonElement) button.focus();
+      page.click(row);
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+    });
+
     it("clears the mark when the file changes again, keeping focus through the live update", async () => {
       const { doc, task } = reviewed();
       const page = await openChanges(doc);

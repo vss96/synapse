@@ -305,7 +305,8 @@ function changesHtml(doc: MindmapDocument): string {
   const readRows = readOnly.map((f: AggregatedFile): FileRow => ({ path: f.touch.path, autoDetected: false, html: () => fileItemHtml(f.touch, { compact: true }) }));
   // Progress counts every listed file, auto-detected ones too: they're changes to review like the rest.
   const matching = filteredRows(changeRows);
-  const left = state.hideViewed ? changeRows.filter((r) => !r.viewed) : changeRows;
+  // A highlighted file stays, viewed or not: its row is what clears the highlight on the map.
+  const left = state.hideViewed ? changeRows.filter((r) => !r.viewed || r.path === state.highlightedFilePath) : changeRows;
   const narrowed = state.changeKindFilter !== null || state.fileQuery.trim() !== "";
   const changedHtml = !matching.length
     ? `<div style="color:var(--muted);font-size:12px;">No matching changes.</div>`
@@ -391,13 +392,27 @@ function updateActivityTab() {
   activityTab.classList.toggle("has-new", shown > 0);
 }
 
+/**
+ * Redraw the panel. When "Hide viewed" takes away the file row that has focus, go on to the file now
+ * in its place, else the last one, else the toggle.
+ */
+function redrawKeepingPlace(html: string) {
+  const viewedBoxes = () => [...content.querySelectorAll<HTMLInputElement>("input[data-viewed]")];
+  const box = document.activeElement?.closest(".file-item")?.querySelector<HTMLInputElement>("input[data-viewed]");
+  const i = box ? viewedBoxes().indexOf(box) : -1;
+  setHtml(content, html);
+  if (i < 0 || content.contains(document.activeElement)) return;
+  const boxes = viewedBoxes();
+  (boxes[i] ?? boxes.at(-1) ?? content.querySelector<HTMLElement>('[data-focus="hide-viewed"]'))?.focus();
+}
+
 export function renderSidebar(doc: MindmapDocument | null): void {
   updateActivityTab();
   if (!doc) {
     content.innerHTML = `<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`;
     return;
   }
-  setHtml(content, sidebarHtml(doc));
+  redrawKeepingPlace(sidebarHtml(doc));
   updateActivityTab();
   const view = `${doc.id} ${state.activeTab} ${state.activeTab === "inspector" ? state.selectedNodeId : ""}`;
   if (view !== shownView) content.scrollTop = 0;
@@ -476,18 +491,8 @@ function onFileFilter(e: Event) {
 function onViewedChange(box: HTMLInputElement) {
   const { viewed: path, at } = box.dataset;
   if (!state.currentDoc || path === undefined) return;
-  const boxes = [...content.querySelectorAll<HTMLInputElement>("input[data-viewed]")];
-  const i = boxes.indexOf(box);
-  const held = document.activeElement === box;
   setViewed(state.currentDoc, path, box.checked ? at : undefined);
   renderSidebar(state.currentDoc);
-  if (!held || content.contains(document.activeElement)) return;
-  // "Hide viewed" took the row away: go on to the next file, else the one before, else the toggle.
-  const nearby = [...boxes.slice(i + 1), ...boxes.slice(0, i).reverse()].map((b) => `viewed:${b.dataset.viewed}`);
-  for (const key of [...nearby, "hide-viewed"]) {
-    const next = content.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`);
-    if (next) return next.focus();
-  }
 }
 
 content.addEventListener("change", (e) => {

@@ -6,7 +6,7 @@
 
 import { escXml } from "./dom.js";
 
-/** Session ID → path → the file's latest touch when it was marked. Both are kept oldest mark first. */
+/** Session ID → path → the file's latest touch when it was marked. Sessions are kept least recently marked first, as are each one's paths. */
 export type Marks = Map<string, Map<string, string>>;
 
 /** How many marks are kept over all sessions: about half a megabyte, well inside the browser's storage quota. */
@@ -25,7 +25,7 @@ export function reviewOf(marks: ReadonlyMap<string, string> | undefined, path: s
   return at.localeCompare(marked) > 0 ? "changed" : "viewed";
 }
 
-/** Mark a file viewed as of `at`, or unmark it without one. The oldest marks go once there are too many. */
+/** Mark a file viewed as of `at`, or unmark it without one. Past `max`, the session marked longest ago loses its marks first. */
 export function setMark(marks: Marks, sessionId: string, path: string, at: string | undefined, max = MAX_MARKS): void {
   const files = marks.get(sessionId) ?? new Map<string, string>();
   // Taken out and put back, so both maps stay in the order things were last marked.
