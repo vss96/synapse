@@ -1136,6 +1136,53 @@
   button.activity-item:hover { border-left-color: var(--blue); background: var(--control-hover); }
   button.activity-item.active { border-left-color: var(--blue); }
 
+  /* Logged since you last looked. */
+  .activity-item.unseen { border-left-color: var(--blue); }
+  .activity-new {
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 8px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--blue);
+    background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  }
+  .activity-new-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--blue);
+  }
+  .activity-new-summary .unseen-dot { margin-top: 0; }
+  .activity-new-summary .link-button {
+    margin-left: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--blue);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .activity-seen-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0 10px;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .activity-seen-divider::before, .activity-seen-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed var(--border);
+  }
+  .sidebar-tab.has-new { color: var(--blue); }
+
   .activity-time {
     font-size: 10.5px;
     color: var(--muted);
