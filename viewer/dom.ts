@@ -68,7 +68,11 @@ function replaceKeeping(el: Element, nodes: readonly ChildNode[]): void {
     if (!kept || kept.tagName !== node.tagName) return node;
     for (const { name } of [...kept.attributes]) if (!node.hasAttribute(name)) kept.removeAttribute(name);
     for (const { name, value } of [...node.attributes]) if (kept.getAttribute(name) !== value) kept.setAttribute(name, value);
-    if (kept.tagName !== "TEXTAREA") replaceKeeping(kept, [...node.childNodes]);
+    if (kept instanceof HTMLTextAreaElement && node instanceof HTMLTextAreaElement) {
+      if (kept.value !== node.value) kept.value = node.value;
+    } else {
+      replaceKeeping(kept, [...node.childNodes]);
+    }
     return kept;
   });
   for (const child of [...el.childNodes]) if (!next.includes(child)) child.remove();

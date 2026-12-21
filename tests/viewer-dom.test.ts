@@ -844,6 +844,17 @@ describe("viewer page", () => {
       expect(box()).toBeNull();
     });
 
+    it("clears the kept box when a new question opens on the same task after delivery", async () => {
+      const { box, type, button, send, ask } = await openTask([blockedPlan("mm_one").doc]);
+      type("Use staging");
+      await send();
+      await ask("delivered");
+      await ask("open", "q_2", "q_1");
+      expect(box()?.value).toBe("");
+      expect(box()?.hasAttribute("readonly")).toBe(false);
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+    });
+
     it("sends with ⌘↵ or Ctrl+Enter, and not with Enter alone", async () => {
       for (const key of [{ metaKey: true }, { ctrlKey: true }]) {
         const { page, type } = await openTask([blockedPlan("mm_one").doc]);

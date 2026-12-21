@@ -611,7 +611,7 @@ content.addEventListener("change", (e) => {
   renderSidebar(state.currentDoc);
 });
 
-/** Keeps what's typed in the answer box, and offers to copy it once there's something to say. */
+/** Keeps what's typed in the answer box, and enables Send once there's something to say. */
 content.addEventListener("input", (e) => {
   if (!(e.target instanceof HTMLTextAreaElement)) return;
   // The box names its own session, which may not be the one being loaded by now.

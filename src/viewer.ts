@@ -276,13 +276,17 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
   };
   /** What pages were last told about each mindmap's questions. */
   const told = new Map<string, string>();
-  const questionsEvent = (id: string, payload: string) => ({ type: "questions", id, questions: JSON.parse(payload) as unknown });
+  const questionsEvent = (id: string, payload: string) => {
+    const questions: unknown = JSON.parse(payload);
+    return { type: "questions", id, questions };
+  };
   const tellQuestions = (id: string) => {
     const mindmapId = MindmapId.safeParse(id);
     if (!mindmapId.success) return;
     const views = JSON.stringify(questionViews(mindmapId.data));
     if (views === (told.get(id) ?? "{}")) return;
-    told.set(id, views);
+    if (views === "{}") told.delete(id);
+    else told.set(id, views);
     broadcast(questionsEvent(id, views));
   };
   // One at a time, so a slow read can't deliver an older summary after a newer one.

@@ -124,7 +124,7 @@ export function waitForAnswer(
   nodeId: NodeId,
   text: string,
   { signal, progress, client }: WaitContext = {},
-  { waitMs = waitFor(client), graceMs = GRACE_MS, progressMs = PROGRESS_MS } = {},
+  { waitMs = waitFor(client), graceMs = GRACE_MS, progressMs = PROGRESS_MS }: { waitMs?: number; graceMs?: number; progressMs?: number } = {},
 ): Promise<WaitOutcome | null> {
   const call = randomUUID();
   /**
