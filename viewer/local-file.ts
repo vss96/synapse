@@ -3,6 +3,8 @@
  * documents with zod (src/model/schema.ts), which the viewer can't bundle, so this checks by hand
  * everything rendering relies on: a wrong file must be refused before it replaces what's on screen.
  * Unknown change kinds and link styles are fine, because `kindOf` and the styles' CSS tolerate them.
+ * Early versions wrote file edits without `changes`, which the server reads as an empty list, so those
+ * files are accepted and given the empty lists the rest of the viewer reads.
  */
 
 import { isFileAction, isNodeType, isTaskStatus, isTaskType } from "../src/model/kinds.js";
@@ -21,7 +23,7 @@ function isTouch(value: unknown): boolean {
   if (value.symbols !== undefined && !(Array.isArray(value.symbols) && value.symbols.every(isString))) return false;
   if (value.action === "read") return true;
   if (value.action === "rename" && !isString(value.previousPath)) return false;
-  return Array.isArray(value.changes) && value.changes.every(isChange);
+  return value.changes === undefined || (Array.isArray(value.changes) && value.changes.every(isChange));
 }
 
 function isNode(value: unknown, id: string): boolean {
@@ -63,11 +65,22 @@ const isActivity = (value: unknown): boolean =>
   (value.status === undefined || (isString(value.status) && isTaskStatus(value.status))) &&
   (value.removedIds === undefined || (Array.isArray(value.removedIds) && value.removedIds.every(isString)));
 
-export function isMindmapDocument(value: unknown): value is MindmapDocument {
+/** Everything `MindmapDocument` promises, except that an edit's `changes` may still be missing. */
+function isStoredDocument(value: unknown): value is MindmapDocument {
   if (!isObject(value) || !isString(value.id) || !isString(value.title) || !isObject(value.nodes)) return false;
   if (!isTimestamp(value.createdAt) || !isTimestamp(value.updatedAt)) return false;
   const { nodes, links, activityLog } = value;
   if (!Array.isArray(links) || !Array.isArray(activityLog) || !activityLog.every(isActivity)) return false;
   if (!links.every((l) => isLink(l, nodes))) return false;
   return Object.entries(nodes).every(([id, node]) => isNode(node, id)) && isTree(nodes);
+}
+
+/** The document in a parsed file, or null if it isn't a mindmap. */
+export function readMindmapDocument(value: unknown): MindmapDocument | null {
+  if (!isStoredDocument(value)) return null;
+  // Only once the whole file has passed, so a refused one is left as it was.
+  for (const node of Object.values(value.nodes)) {
+    for (const touch of node.files) if (touch.action !== "read") touch.changes ??= [];
+  }
+  return value;
 }

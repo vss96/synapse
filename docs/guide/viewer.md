@@ -105,11 +105,22 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **Fold done** / **Unfold**: see above.
 - **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
 - **ⓘ**: show or hide the legend.
+- **▣ Minimap**: bring back the [minimap](#minimap). It's there only after you've hidden it.
 - **?**: show the [keyboard shortcuts](#keyboard).
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
+
+## Minimap
+
+When part of the map is out of view, a small drawing of it appears at the top right of the canvas, so you don't lose track of where you are. Each card is a rectangle in the color of its status or concept type, and a blue outline marks the part you're looking at.
+
+Jumping to a card, from the find box, the keyboard, the sidebar or **Catch up**, keeps it clear of the minimap: the canvas moves a little further if the card would be under it.
+
+Click in the minimap to move there, or drag to move around. The zoom stays as it is. It goes away once the whole map is in view, and a canvas too small for it, such as in a narrow window, never has one.
+
+Hover over it and click **×** to hide it. The viewer remembers this, and **▣ Minimap** then appears in the controls to bring it back. If the whole map is in view when you press it, a message says so, and the minimap appears once part of the map is out of view. It's an aid for the mouse: from the keyboard, the arrow keys move between cards and bring each one into view.
 
 ## What changed since you last looked
 
@@ -239,7 +250,7 @@ Entries logged since you [last looked](#what-changed-since-you-last-looked) are 
 ## Other buttons
 
 - **↻ Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
-- **📁 Open** loads a mindmap JSON file from disk to view it. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
+- **📁 Open** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
 
 The **Live** pill in the header changes to **Reconnecting…** if the viewer loses its connection to the viewer server.
 

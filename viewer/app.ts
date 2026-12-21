@@ -10,7 +10,7 @@ import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
 import { byId, errorMessage, serverJson, shortcutBlocked } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
-import { isMindmapDocument } from "./local-file.js";
+import { readMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
 import { notify } from "./notify.js";
 import { renderOverview } from "./overview.js";
@@ -222,7 +222,8 @@ fileUpload.onchange = async () => {
   if (!file) return;
   try {
     const parsed: unknown = JSON.parse(await file.text());
-    if (isMindmapDocument(parsed)) openLocalFile(parsed, file.name);
+    const doc = readMindmapDocument(parsed);
+    if (doc) openLocalFile(doc, file.name);
     else toast(`${file.name} isn't a Synapse mindmap`, { error: true });
   } catch (err) {
     toast(`Invalid JSON: ${errorMessage(err)}`, { error: true });
