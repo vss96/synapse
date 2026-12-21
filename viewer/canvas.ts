@@ -16,9 +16,9 @@ import {
   type Size,
 } from "./camera.js";
 import { expandTo } from "./collapse.js";
-import { byId, query } from "./dom.js";
+import { byId, query, shortcutBlocked } from "./dom.js";
 import { remember, remembered } from "./panels.js";
-import { ROOT, ancestors, latestActiveTask, type ViewMode } from "./layout.js";
+import { ROOT, ancestors, latestActiveTask, subtree, type ViewMode } from "./layout.js";
 import { isHighlighted, nodeById, render, selectNode, state } from "./state.js";
 
 // View Mode Switcher (Split / Plan / HLD)
@@ -116,12 +116,21 @@ function fitView() {
   applyTransform();
 }
 
-/** Fit the whole map when it is readable that way, otherwise frame the way from the root to the active task. */
+/**
+ * Fit the whole map when it is readable that way. Otherwise frame the way from the root to the active
+ * task or, with none, as much of the map as is readable with the root in view.
+ */
 function initialView() {
   const doc = state.currentDoc;
   if (fitScale(sceneSize, viewSize()) >= READABLE_SCALE) return fitView();
   const active = doc && nodeById(doc, activeNodeId(doc));
-  if (!doc || !active || active.type === "root") return focusActive();
+  if (!doc || !active) return focusActive();
+  if (active.type === "root") {
+    const root = nodeBoxes.get(ROOT);
+    if (!root) return focusActive();
+    camera = pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize());
+    return applyTransform();
+  }
   camera = pathCamera([...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []), viewSize());
   applyTransform();
 }
@@ -141,6 +150,30 @@ export function revealNodes(ids: readonly string[]): void {
 export function revealHighlighted(): void {
   if (state.currentDoc) revealNodes(Object.values(state.currentDoc.nodes).filter(isHighlighted).map((n) => n.id));
 }
+
+/**
+ * Show the selected card and the branch under it: all of it if it's readable that way, else as much as
+ * is, with the card in view. A card hidden by a fold or by this view is brought back first.
+ */
+export function zoomToSelection(): void {
+  const doc = state.currentDoc;
+  const node = doc && nodeById(doc, state.selectedNodeId);
+  if (!doc || !node) return;
+  if (!nodeBoxes.has(node.id)) showNode(node.id);
+  const card = nodeBoxes.get(node.id);
+  if (!card) return;
+  camera = pathCamera([...subtree(doc, node).flatMap((n) => nodeBoxes.get(n.id) ?? []), card], viewSize());
+  applyTransform();
+}
+
+// By position, not character: Shift+1 types a different character on each keyboard layout.
+document.addEventListener("keydown", (e) => {
+  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || !state.currentDoc || shortcutBlocked(e)) return;
+  if (e.code === "Digit1") fitView();
+  else if (e.code === "Digit2") zoomToSelection();
+  else return;
+  e.preventDefault();
+});
 
 function zoomFromCenter(factor: number) {
   const { w, h } = viewSize();
