@@ -664,6 +664,14 @@ describe("viewer page", () => {
       expect(legendClosed()).toBe(!before);
     });
 
+    it("leaves the legend closed until it's opened when the window is too narrow for it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      expect(page.window.innerWidth).toBeLessThanOrEqual(1600);
+      expect(page.document.body.classList.contains("legend-closed")).toBe(true);
+      expect(page.document.querySelector("#legend-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    });
+
     it("closes with Esc without clearing a highlight behind it", async () => {
       const doc = plan("mm_one");
       const worked = addChild(doc, { type: "task", label: "With a file", id: "mm_one_file" });
@@ -1098,7 +1106,7 @@ describe("viewer page", () => {
       await page.settle();
       const shown = () => [...page.document.querySelectorAll(".agent-card")].map((el) => el.getAttribute("data-session-id")).sort();
       expect(shown()).toEqual(["mm_one", "mm_three", "mm_two"]);
-      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Needs me (1)");
+      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Blocked or unseen (1)");
 
       const picker = page.document.querySelector("[data-overview-repo]");
       if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no repository picker");
