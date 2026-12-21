@@ -91,6 +91,10 @@ When a mindmap has a `workspacePath`, the MCP server watches that directory recu
 2. Otherwise, the most recently updated node with status `in_progress`.
 3. Otherwise, a top-level **Touched Files** node, which is created if it doesn't exist. The watcher never gets this far in a mindmap whose tasks are all completed: it stops instead, so unrelated later work doesn't pile up there.
 
+## Questions for the user
+
+The MCP server and the viewer are separate processes that share only the data directory. When an agent calls [`wait_for_answer`](../reference/tools#wait-for-answer), the server writes the question to `<mindmap id>.questions`, the viewer stores your answer there, and the waiting call picks it up. It is a file of its own so that waiting doesn't change the mindmap's "last updated" time. It records the waiting server's process ID, so the viewer can tell a killed server from a waiting one. This needs both on the same machine: an MCP server inside a container that shares the data directory with a viewer outside it shows no answer box.
+
 ## Data model
 
 A mindmap is one JSON document:

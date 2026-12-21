@@ -34,3 +34,6 @@ Whenever you read, create, modify, rename, or delete an important file:
 
 ## 4. Advance Plan Status (`update_plan_status`)
 As you complete each step and move to the next, call `update_plan_status` (`mindmapId`, `nodeId`, `status: "completed"`, `nextNodeId`).
+
+## Ask the User (`wait_for_answer`)
+If you can't continue without an answer only the user can give, call `wait_for_answer` (`mindmapId`, `nodeId`, `question`). They answer in the Synapse viewer and the call returns it. While there's no answer yet, don't assume one: call again with the same arguments, and after about 30 minutes in total end your turn and ask in chat. Don't use it for anything you can decide or find out yourself.

@@ -5,10 +5,24 @@ import { isChangeKind, isTask } from "../src/model/kinds.js";
 import type { ActivityEntry, CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
 import { revealHighlighted, showNode } from "./canvas.js";
 import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
-import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
+import { byId, errorMessage, escXml, serverJson, setHtml, truncate } from "./dom.js";
 import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
+import {
+  answerStatus,
+  canSend,
+  discardReply,
+  doneSending,
+  draftOf,
+  forgetDelivered,
+  problemOf,
+  replyKey,
+  sawDelivery,
+  setDraft,
+  startSending,
+  type AnswerStatus,
+} from "./answer.js";
 import { overlapNotes } from "./overlap-view.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
@@ -208,6 +222,105 @@ function nowNextHtml(doc: MindmapDocument): string {
   return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
 }
 
+/** The same as MAX_ANSWER_LENGTH in src/model/schema.ts, which the viewer can't import without bundling zod. */
+const MAX_ANSWER = 10_000;
+
+/** The answer box on screen, if there is one. */
+const answerBox = (): HTMLTextAreaElement | null => content.querySelector<HTMLTextAreaElement>("textarea[data-reply]");
+
+/**
+ * The box of a task that was removed, or whose session was deleted, while you were answering it. It stays,
+ * so that what you go on typing lands in it rather than on the page's shortcuts.
+ */
+let orphan: { mindmap: string; task: string; view: string } | null = null;
+
+function trackOrphan(doc: MindmapDocument | null): void {
+  const box = answerBox();
+  const { mindmap, reply: task } = box?.dataset ?? {};
+  const gone =
+    mindmap !== undefined && task !== undefined && (doc?.id === mindmap ? !nodeById(doc, task) : !state.sessions.some((s) => s.id === mindmap));
+  if (!gone) {
+    orphan = null;
+    return;
+  }
+  // It stays while you're in it, and otherwise until you pick another card or session.
+  const view = `${doc?.id} ${state.selectedNodeId}`;
+  if (box === document.activeElement || (!orphan && draftOf(mindmap, task))) orphan = { mindmap, task, view };
+  else if (orphan && orphan.view !== view) orphan = null;
+}
+
+const ANSWER_NOTES: Record<AnswerStatus, string> = {
+  open: "The agent is waiting for your answer.",
+  resend: "Your earlier answer did not reach the agent. It's waiting again, so you can send it now.",
+  sending: "Sending…",
+  sent: "Sent. Waiting for the agent to collect it.",
+  unknown: "Sent, but the viewer server is out of reach, so whether the agent collected it isn't known.",
+  delivered: "Delivered to the agent.",
+  missed: "Your answer did not reach the agent: it stopped waiting before collecting it.",
+  taken: "An answer to this question has already been sent.",
+  idle: "No agent is waiting for an answer now, so this can't be sent. Your text is still here.",
+};
+/** What was sent can't be edited: it's what the agent has, or may yet collect. */
+const SENT_STATUSES: readonly AnswerStatus[] = ["sending", "sent", "unknown", "delivered"];
+const DISCARDABLE: readonly AnswerStatus[] = ["idle", "missed", "taken", "delivered"];
+
+/** What the box says under itself. `node` is its task, unless that has been removed. */
+function answerNote(status: AnswerStatus, node: MindmapNode | undefined): string {
+  const stillBlocked = node !== undefined && isTask(node) && node.status === "blocked";
+  if (status === "missed") {
+    return `${ANSWER_NOTES.missed} ${
+      stillBlocked
+        ? "It's kept, and goes to the agent if it asks this question again."
+        : "The task has moved on, so tell the agent in chat if it still matters."
+    }`;
+  }
+  if (!node && status !== "delivered") return "The task you were answering was removed. Your text is still here.";
+  return ANSWER_NOTES[status];
+}
+
+/**
+ * Where you answer the question an agent is waiting on. Without its `node`, because the task is gone, it
+ * only keeps your text.
+ */
+function replyHtml(mindmap: string, task: string, node?: MindmapNode): string {
+  const status = answerStatus(mindmap, task);
+  const draft = draftOf(mindmap, task);
+  const key = escXml(replyKey(mindmap, task));
+  // The parser drops a line break right after <textarea>, so a draft that starts with one needs another.
+  const lead = draft.startsWith("\n") ? "\n" : "";
+  // No button where nothing can be sent.
+  const send = node && (status === "open" || status === "resend" || status === "sending")
+    ? `<button data-keep="send" data-send-answer="${escXml(task)}" data-focus="send:${key}" title="Send your answer to the agent (⌘↵ or Ctrl+Enter)" ${canSend(status, draft) ? "" : "disabled"}>Send</button>`
+    : "";
+  const discard =
+    DISCARDABLE.includes(status) || !node
+      ? `<button class="secondary" data-keep="discard" data-discard-reply data-focus="discard-reply:${key}">${status === "delivered" || status === "missed" ? "Dismiss" : "Discard answer"}</button>`
+      : "";
+  // Only a missed answer the agent can still collect is fixed; the others may be edited and sent again.
+  const kept = status === "missed" && node !== undefined && isTask(node) && node.status === "blocked";
+  // data-keep: a redraw leaves the box and its buttons on the page (see setHtml).
+  return `<div class="reply-box" data-keep="reply:${key}">
+    <label class="section-title reply-label" for="reply-text">Your answer</label>
+    <textarea id="reply-text" class="reply-text" data-keep="text" data-reply="${escXml(task)}" data-mindmap="${escXml(mindmap)}" rows="3" maxlength="${MAX_ANSWER}" placeholder="Answer the agent's question…" ${SENT_STATUSES.includes(status) || kept ? "readonly" : ""}>${lead}${escXml(draft)}</textarea>
+    <div class="reply-note" role="status">${escXml(problemOf(mindmap, task) ?? answerNote(status, node))}</div>
+    <div class="reply-actions" data-keep="actions">${send}${discard}</div>
+  </div>`;
+}
+
+/**
+ * The box for a card: while an agent is waiting on it, and after that for as long as you're typing in it or
+ * it holds an answer. Never for a file opened from disk: no agent is waiting on it.
+ */
+function taskReplyHtml(doc: MindmapDocument, node: MindmapNode): string {
+  if (orphan || !isTask(node) || state.localFile !== null) return "";
+  const status = answerStatus(doc.id, node.id);
+  const box = answerBox();
+  const inUse = box === document.activeElement && box?.dataset.mindmap === doc.id && box.dataset.reply === node.id;
+  if (status !== "open" && status !== "resend" && !inUse && !draftOf(doc.id, node.id)) return "";
+  sawDelivery(doc.id, node.id);
+  return replyHtml(doc.id, node.id, node);
+}
+
 function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
   const findHit = matchingFile(node, state.mapQuery);
   const rows = node.files.map((f): FileRow => ({ path: f.path, autoDetected: isAutoDetected(f), html: () => fileItemHtml(f, { findHit: f.path === findHit }) }));
@@ -237,6 +350,8 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
            <div class="notes-box">${escXml(node.notes)}</div>`
         : ""
     }
+
+    ${taskReplyHtml(doc, node)}
 
     ${childrenHtml(doc, node)}
 
@@ -360,11 +475,13 @@ function activityHtml(doc: MindmapDocument): string {
 
 const content = byId("sidebar-content");
 
+const orphanHtml = (): string => (orphan ? replyHtml(orphan.mindmap, orphan.task) : "");
+
 function sidebarHtml(doc: MindmapDocument): string {
   if (state.activeTab === "files") return changesHtml(doc);
   if (state.activeTab === "activity") return activityHtml(doc);
   const node = nodeById(doc, state.selectedNodeId) ?? doc.nodes[ROOT];
-  return node ? inspectorHtml(doc, node) : "";
+  return node ? orphanHtml() + inspectorHtml(doc, node) : "";
 }
 
 /** What the panel showed last time: the scroll position only means something for the same thing. */
@@ -396,10 +513,12 @@ function redrawKeepingPlace(html: string) {
 
 export function renderSidebar(doc: MindmapDocument | null): void {
   updateActivityTab();
+  trackOrphan(doc);
   if (!doc) {
-    content.innerHTML = `<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`;
+    setHtml(content, `${orphanHtml()}<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`);
     return;
   }
+  forgetDelivered(replyKey(doc.id, state.selectedNodeId));
   redrawKeepingPlace(sidebarHtml(doc));
   updateActivityTab();
   const view = `${doc.id} ${state.activeTab} ${state.activeTab === "inspector" ? state.selectedNodeId : ""}`;
@@ -424,6 +543,35 @@ async function copyId(id: string) {
   }
 }
 
+/** Sends what's in the box to the agent. Does nothing if it can't be sent, or is on its way already. */
+async function sendAnswer(mindmapId: string, nodeId: string) {
+  const sending = startSending(mindmapId, nodeId);
+  if (!sending) return;
+  renderSidebar(state.currentDoc);
+  let problem: string | undefined;
+  try {
+    const res = await fetch("/api/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mindmapId, nodeId, ...sending }),
+    });
+    if (!res.ok) problem = `Not sent: ${serverJson<{ error?: string }>(await res.text()).error ?? `HTTP ${res.status}`}.`;
+  } catch (err) {
+    problem = `The viewer server didn't answer, so this may not have been sent: ${errorMessage(err)}`;
+  }
+  doneSending(mindmapId, nodeId, problem);
+  renderSidebar(state.currentDoc);
+}
+
+/** Drops the answer in the box, which takes the box of a task nobody is waiting on with it. */
+function discardAnswer() {
+  const { mindmap, reply } = answerBox()?.dataset ?? {};
+  if (mindmap !== undefined && reply !== undefined) discardReply(mindmap, reply);
+  orphan = null;
+  content.focus({ preventScroll: true });
+  renderSidebar(state.currentDoc);
+}
+
 content.addEventListener("click", (e) => {
   if (!(e.target instanceof Element)) return;
   if (e.target.closest("[data-mark-seen]")) {
@@ -433,7 +581,7 @@ content.addEventListener("click", (e) => {
   }
   // These have their own job (opening the file or another session, or marking it viewed), so the row isn't also highlighted.
   if (e.target.closest(".open-file, .editor-picker, .viewed-mark, .overlap-note a")) return;
-  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-hide-viewed], [data-show-more], .file-item");
+  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-send-answer], [data-discard-reply], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-hide-viewed], [data-show-more], .file-item");
   if (!el) return;
   if (el.dataset.jumpNode !== undefined) {
     showNode(el.dataset.jumpNode);
@@ -441,6 +589,11 @@ content.addEventListener("click", (e) => {
     if (e.detail === 0 && !content.contains(document.activeElement)) content.focus({ preventScroll: true });
   } else if (el.dataset.copy !== undefined) {
     void copyId(el.dataset.copy);
+  } else if (el.dataset.sendAnswer !== undefined) {
+    const mindmap = answerBox()?.dataset.mindmap;
+    if (mindmap !== undefined) void sendAnswer(mindmap, el.dataset.sendAnswer);
+  } else if (el.dataset.discardReply !== undefined) {
+    discardAnswer();
   } else if (el.dataset.kind !== undefined) {
     const kind = el.dataset.kind;
     state.changeKindFilter = isChangeKind(kind) ? kind : null;
@@ -493,6 +646,24 @@ content.addEventListener("change", (e) => {
     // Storage blocked or full: the choice lasts until the page is closed.
   }
   renderSidebar(state.currentDoc);
+});
+
+/** Keeps what's typed in the answer box, and enables Send once there's something to say. */
+content.addEventListener("input", (e) => {
+  if (!(e.target instanceof HTMLTextAreaElement)) return;
+  // The box names its own session, which may not be the one being loaded by now.
+  const { mindmap, reply } = e.target.dataset;
+  if (mindmap === undefined || reply === undefined) return;
+  setDraft(mindmap, reply, e.target.value);
+  content.querySelector("[data-send-answer]")?.toggleAttribute("disabled", !canSend(answerStatus(mindmap, reply), e.target.value));
+});
+
+content.addEventListener("keydown", (e) => {
+  if (!(e.target instanceof HTMLTextAreaElement) || e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.isComposing) return;
+  const { mindmap, reply } = e.target.dataset;
+  if (mindmap === undefined || reply === undefined) return;
+  e.preventDefault();
+  void sendAnswer(mindmap, reply);
 });
 
 content.addEventListener("input", onFileFilter);

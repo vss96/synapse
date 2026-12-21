@@ -492,6 +492,15 @@ describe("MCP tools integration", () => {
     assert.match(await fails("render_mindmap", { mindmapId: doc.id, format: "svg" }), /Invalid input/);
   });
 
+  it("asks only on a task, and points a blocked one at wait_for_answer", async () => {
+    const created = await ackFrom("create_mindmap", { title: "Ask", initialPlan: [{ label: "A" }] });
+    const nodeId = created.nodes?.[0]?.id;
+    assert.match((await ackFrom("update_plan_status", { mindmapId: created.mindmapId, nodeId, status: "blocked" })).hint ?? "", /wait_for_answer/);
+    assert.match(await fails("wait_for_answer", { mindmapId: created.mindmapId, nodeId: ROOT_ID, question: "?" }), /only plan\/task\/code/);
+    assert.match(await fails("wait_for_answer", { mindmapId: "mm_nope", nodeId, question: "?" }), /not found/);
+    assert.match(await fails("wait_for_answer", { mindmapId: created.mindmapId, nodeId, question: "  " }), /Invalid input/);
+  });
+
   it("names every render format in render_mindmap's description, which is all an agent sees", () => {
     const description = tools.find((t) => t.name === "render_mindmap")?.description ?? "";
     for (const format of RENDER_FORMATS) assert.ok(description.includes(`${format} (`) || description.includes(`or ${format}`), format);

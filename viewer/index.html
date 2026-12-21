@@ -957,6 +957,32 @@
 
   .type-tag { border: 1px solid color-mix(in srgb, var(--c) 35%, var(--panel)); }
 
+  /* Answering a waiting agent. The box grows with the answer where the browser can, because a size
+     you drag it to would be lost on the next live update. */
+  .reply-box { margin-bottom: 8px; }
+  .reply-box > .reply-label { display: block; margin-top: 16px; }
+  .reply-note { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+  .reply-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .reply-text[readonly] { color: var(--muted); background: var(--panel-2); }
+  .reply-text {
+    display: block;
+    width: 100%;
+    max-height: 200px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--panel);
+    resize: none;
+    field-sizing: content;
+    min-height: 74px;
+  }
+  .reply-text:focus { outline: none; border-color: var(--blue); }
+
   .notes-box {
     font-size: 12.5px;
     line-height: 1.5;

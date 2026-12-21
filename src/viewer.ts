@@ -4,7 +4,7 @@
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { existsSync, watch, type FSWatcher } from "node:fs";
 import { connect } from "node:net";
 import path from "node:path";
@@ -12,9 +12,10 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { errorCode } from "./errors.js";
 import * as store from "./store.js";
+import { questionViews, sendAnswer } from "./questions.js";
 import { COMPARED_WITHIN_MS } from "./model/changed-paths.js";
 import { fileTouchTarget, upsertFileTouches } from "./model/file-touch.js";
-import { MindmapId, type Checkout, type MindmapList, type MindmapListItem } from "./model/schema.js";
+import { MAX_ANSWER_LENGTH, MindmapId, NodeId, QuestionId, type Checkout, type MindmapList, type MindmapListItem } from "./model/schema.js";
 import { checkoutAt, inspectGitChanges, repoRoot } from "./watcher.js";
 
 export const DEFAULT_VIEWER_PORT = 4040;
@@ -71,6 +72,17 @@ function isTrustedRequest(req: IncomingMessage, port: number): boolean {
 const SyncGitRequest = z.object({ mindmapId: MindmapId, workspacePath: z.string().optional() });
 const ArchiveRequest = z.object({ mindmapId: MindmapId, archived: z.boolean() });
 
+const AnswerRequest = z.object({
+  mindmapId: MindmapId,
+  nodeId: NodeId,
+  questionId: QuestionId,
+  answer: z.string().trim().min(1).max(MAX_ANSWER_LENGTH),
+});
+/** Room for the longest answer with every character escaped. */
+const MAX_BODY_LENGTH = 100_000;
+/** How often open questions are checked: a wait that ran out, or a killed MCP server, writes nothing. */
+const QUESTION_CHECK_MS = 1000;
+
 /** A git answer about each workspace, as promises so lookups that overlap share one git process: a workspace stays where it is. */
 function perWorkspace<T>(ask: (workspacePath: string) => Promise<T | undefined>): (workspacePath: string) => Promise<T | undefined> {
   const answers = new Map<string, Promise<T | undefined>>();
@@ -114,7 +126,13 @@ async function readJsonBody(req: IncomingMessage, res: ServerResponse): Promise<
     return undefined;
   }
   let body = "";
-  for await (const chunk of req) body += chunk;
+  req.setEncoding("utf-8"); // a character can be split between two chunks
+  // What's over the limit is read and dropped: leaving it unread would hold the connection open.
+  for await (const chunk of req) if (body.length <= MAX_BODY_LENGTH) body += chunk;
+  if (body.length > MAX_BODY_LENGTH) {
+    sendJson(res, 413, { error: "Request body is too long" });
+    return undefined;
+  }
   try {
     return JSON.parse(body || "{}");
   } catch {
@@ -161,13 +179,26 @@ async function handleArchive(req: IncomingMessage, res: ServerResponse): Promise
   sendJson(res, 200, { id: doc.id, archivedAt: doc.archivedAt ?? null });
 }
 
+/** What arrives here is given to the agent as the user's instruction: only the trusted pages can get this far. */
+async function handleAnswer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const json = await readJsonBody(req, res);
+  if (json === undefined) return;
+  const request = AnswerRequest.safeParse(json);
+  if (!request.success) return sendJson(res, 400, { error: `An answer of up to ${MAX_ANSWER_LENGTH} characters and its question are required` });
+  const { mindmapId, nodeId, questionId, answer } = request.data;
+  const result = await sendAnswer(mindmapId, nodeId, questionId, answer);
+  if (result === "sent") return sendJson(res, 200, { sent: true });
+  sendJson(res, 409, { error: result === "answered" ? "That question has already been answered" : "No agent is waiting for that answer any more" });
+}
+
 /** Watch the data directory and tell connected pages which mindmap changed. */
-function watchMindmaps(dataDir: string, onChange: (id: string) => void): FSWatcher | null {
+function watchMindmaps(dataDir: string, onChange: (id: string) => void, onQuestions: (id: string) => void): FSWatcher | null {
   // Debounce per file so concurrent sessions don't swallow each other's updates.
   const pending = new Map<string, NodeJS.Timeout>();
   try {
     return watch(dataDir, (_event, filename) => {
       const name = filename?.toString();
+      if (name?.endsWith(".questions")) return onQuestions(name.slice(0, -".questions".length));
       if (!name || !name.endsWith(".json")) return;
       clearTimeout(pending.get(name));
       pending.set(
@@ -263,11 +294,32 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
     else if (store.isUnreadable(summary)) broadcast({ type: "mindmap_unreadable", id, error: summary.error });
     else broadcast({ type: "mindmap_updated", id, item: await forPage(summary) });
   };
+  /** What pages were last told about each mindmap's questions. */
+  const told = new Map<string, string>();
+  const questionsEvent = (id: string, payload: string) => {
+    const questions: unknown = JSON.parse(payload);
+    return { type: "questions", id, questions };
+  };
+  const tellQuestions = (id: string) => {
+    const mindmapId = MindmapId.safeParse(id);
+    if (!mindmapId.success) return;
+    const views = JSON.stringify(questionViews(mindmapId.data));
+    if (views === (told.get(id) ?? "{}")) return;
+    if (views === "{}") told.delete(id);
+    else told.set(id, views);
+    broadcast(questionsEvent(id, views));
+  };
   // One at a time, so a slow read can't deliver an older summary after a newer one.
   let announcing = Promise.resolve();
   const watcher = watchMindmaps(dataDir, (id) => {
     announcing = announcing.then(() => announce(id)).catch((err) => console.error(`[synapse viewer] Could not read ${id}:`, err));
-  });
+  }, tellQuestions);
+  for (const name of await readdir(dataDir)) {
+    if (name.endsWith(".questions")) tellQuestions(name.slice(0, -".questions".length));
+  }
+  const questionCheck = setInterval(() => {
+    for (const [id, views] of told) if (views.includes('"open"') || views.includes('"sent"')) tellQuestions(id);
+  }, QUESTION_CHECK_MS);
 
   const server = createServer(async (req, res) => {
     try {
@@ -280,6 +332,9 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
       if (pathname === "/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
         res.write(`data: ${JSON.stringify({ type: "connected", timestamp: new Date().toISOString() })}\n\n`);
+        for (const [id, views] of told) {
+          res.write(`data: ${JSON.stringify({ ...questionsEvent(id, views), timestamp: new Date().toISOString() })}\n\n`);
+        }
         sseClients.add(res);
         req.on("close", () => sseClients.delete(res));
         return;
@@ -303,6 +358,9 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
       if (pathname === "/api/archive" && req.method === "POST") {
         return await handleArchive(req, res);
       }
+      if (pathname === "/api/answer" && req.method === "POST") {
+        return await handleAnswer(req, res);
+      }
 
       const asset = STATIC_FILES[pathname === "/index.html" ? "/" : pathname];
       if (!asset || req.method !== "GET") {
@@ -325,6 +383,7 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
       : await listenOnFreePort(server, options.port ?? DEFAULT_VIEWER_PORT);
   } catch (err) {
     watcher?.close();
+    clearInterval(questionCheck);
     throw err;
   }
 
@@ -334,6 +393,7 @@ export async function startViewer(options: ViewerOptions = {}): Promise<RunningV
     close: () =>
       new Promise<void>((resolve) => {
         watcher?.close();
+        clearInterval(questionCheck);
         for (const client of sseClients) client.end();
         server.close(() => resolve());
       }),

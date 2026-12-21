@@ -1,5 +1,6 @@
 /** Boots the viewer: composes `render()`, wires up the header and toolbar, and follows live events. */
 
+import { loseQuestions, resetQuestions, setQuestions } from "./answer.js";
 import { isTask, CHANGE_KINDS as KIND_ORDER } from "../src/model/kinds.js";
 import { aggregateFiles } from "../src/model/file-stats.js";
 import type { MindmapDocument } from "../src/model/schema.js";
@@ -255,8 +256,14 @@ function connectSSE() {
     try {
       const payload = serverJson<ViewerEvent>(event.data);
       if (payload.type === "connected") {
+        resetQuestions();
         if (reconnecting) await reloadSessions();
         reconnecting = true;
+        return;
+      }
+      if (payload.type === "questions") {
+        setQuestions(payload.id, payload.questions);
+        if (payload.id === state.currentDoc?.id) render();
         return;
       }
       if (payload.type === "mindmap_updated") announce(payload);
@@ -274,6 +281,8 @@ function connectSSE() {
   es.onerror = () => {
     indicator.classList.add("offline");
     liveText.textContent = "Reconnecting…";
+    loseQuestions();
+    render();
   };
 }
 

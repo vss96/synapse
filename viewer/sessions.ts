@@ -1,6 +1,6 @@
 /** The left-hand session list, and opening sessions. */
 
-import type { MindmapDocument, MindmapList, MindmapListItem } from "../src/model/schema.js";
+import type { MindmapDocument, MindmapList, MindmapListItem, QuestionViews } from "../src/model/schema.js";
 import { requestFreshView } from "./canvas.js";
 import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
@@ -25,9 +25,11 @@ export type ViewerEvent =
   | { type: "connected" }
   | { type: "mindmap_updated"; id: string; item: MindmapListItem }
   | { type: "mindmap_deleted"; id: string }
-  | { type: "mindmap_unreadable"; id: string; error: string };
+  | { type: "mindmap_unreadable"; id: string; error: string }
+  /** Who is waiting for your answers on one mindmap. */
+  | { type: "questions"; id: string; questions: QuestionViews };
 
-type SessionEvent = Exclude<ViewerEvent, { type: "connected" }>;
+type SessionEvent = Exclude<ViewerEvent, { type: "connected" | "questions" }>;
 
 /**
  * Leaving the open session: everything it showed has been seen. Not from the overview: the session
@@ -628,8 +630,9 @@ sessionSearch.addEventListener("input", () => {
 
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-  // Unlike the letter shortcuts this one works while typing (in the session search, say), but not behind a dialog.
-  if (document.querySelector("dialog[open]")) return;
+  // Unlike the letter shortcuts this one works while typing (in the session search, say), but not behind a dialog,
+  // nor in a box of several lines, where ⌥↑ and ⌥↓ move the caret.
+  if (document.querySelector("dialog[open]") || e.target instanceof HTMLTextAreaElement) return;
   // Follow the list as shown: grouped, and skipping collapsed groups.
   const visible = [...document.querySelectorAll<HTMLElement>("#session-list .session-item")].map((el) => el.dataset.sessionId);
   if (visible.length === 0) return;
