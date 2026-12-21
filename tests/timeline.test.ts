@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { NodeId, Timestamp, type ActivityEntry, type MindmapDocument } from "../src/model/schema.js";
-import { LOG_LIMIT, OPEN_FOR_MS, QUIET_MS, duration, entryStatus, sessionTimeline } from "../viewer/timeline.js";
+import { LOG_LIMIT, OPEN_FOR_MS, QUIET_MS, coveredMs, duration, entryStatus, sessionTimeline } from "../viewer/timeline.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const T0 = Date.parse("2026-10-30T12:00:00.000Z");
@@ -146,5 +146,38 @@ describe("duration", () => {
   it("says how long, the way a person would", () => {
     expect([duration(45_000), duration(12 * 60_000), duration(3 * 3600_000 + 5 * 60_000), duration(2 * 3600_000)]).toEqual(["45s", "12m", "3h 5m", "2h"]);
     expect([duration(50 * 3600_000), duration(48 * 3600_000)]).toEqual(["2d 2h", "2d"]);
+  });
+
+  it("never says 60s", () => {
+    expect([duration(59_400), duration(59_600), duration(60_000)]).toEqual(["59s", "1m", "1m"]);
+  });
+});
+
+describe("coveredMs", () => {
+  it("counts time that two blocked tasks share once", () => {
+    // a blocked 10–30, b blocked 20–40 and 25–35 (nested), then a gap, then 50–60.
+    const spans = [
+      { from: ms(10), to: ms(30) },
+      { from: ms(25), to: ms(35) },
+      { from: ms(20), to: ms(40) },
+      { from: ms(50), to: ms(60) },
+    ];
+    expect(coveredMs(spans)).toBe(40 * 60_000);
+    expect(coveredMs([])).toBe(0);
+  });
+
+  it("adds up a blocked total that overlaps in the session timeline", () => {
+    const doc = session(
+      [
+        [10, "Task a blocked", "a", "blocked"],
+        [20, "Task b blocked", "b", "blocked"],
+        [30, "Task a resumed", "a", "in_progress"],
+        [40, "Task b resumed", "b", "in_progress"],
+      ],
+      { a: "in_progress", b: "in_progress" },
+    );
+    const t = sessionTimeline(doc, ms(41));
+    expect(t.blocked.length).toBe(2);
+    expect(coveredMs(t.blocked)).toBe(30 * 60_000);
   });
 });

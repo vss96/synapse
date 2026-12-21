@@ -3,7 +3,7 @@
 import { showNode } from "./canvas.js";
 import { byId, escXml, setHtml } from "./dom.js";
 import { state } from "./state.js";
-import { duration, sessionTimeline, type Mark } from "./timeline.js";
+import { coveredMs, duration, sessionTimeline, type Mark } from "./timeline.js";
 import { timeAgo } from "./time.js";
 
 const bar = byId("timeline");
@@ -12,7 +12,7 @@ const MARK_LABELS: Record<Mark["kind"], string> = { started: "Started", complete
 
 export function renderTimeline(): void {
   const doc = state.currentDoc;
-  // Only for a session that's open on the map: the overview and a file from disk have no timeline.
+  // Only for a session that's open on the map, a file opened from disk included: not on the overview.
   const shown = Boolean(doc && !state.overview && doc.activityLog.length > 0);
   bar.hidden = !shown;
   if (!doc || !shown) return;
@@ -46,7 +46,7 @@ export function renderTimeline(): void {
   const startLabel = t.truncated ? `From ${timeAgo(new Date(t.start).toISOString(), nowMs)}` : `Started ${timeAgo(doc.createdAt, nowMs)}`;
   const startTitle = t.truncated ? "Older activity isn't kept: the log holds the latest 100 entries" : new Date(t.start).toLocaleString();
   const endLabel = t.open ? "now" : `Last ${timeAgo(new Date(t.end).toISOString(), nowMs)}`;
-  const blockedTotal = t.blocked.reduce((n, b) => n + (b.to - b.from), 0);
+  const blockedTotal = coveredMs(t.blocked);
   const quietTotal = t.quiet.reduce((n, q) => n + (q.to - q.from), 0);
   const summary = [`${duration(t.end - t.start)} in all`, blockedTotal ? `${duration(blockedTotal)} blocked` : "", quietTotal ? `${duration(quietTotal)} quiet` : ""].filter(Boolean).join(" · ");
 

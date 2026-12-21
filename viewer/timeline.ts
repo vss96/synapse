@@ -142,9 +142,26 @@ export function sessionTimeline(doc: MindmapDocument, nowMs: number): Timeline {
 }
 
 /** A duration the way a person says it: "45s", "12m", "3h 5m", "2d 4h". */
+/**
+ * How much time the spans cover between them. Two tasks blocked at once count that time once: the
+ * session was blocked, not twice as blocked.
+ */
+export function coveredMs(spans: readonly Span[]): number {
+  let total = 0;
+  let reached = -Infinity;
+  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
+    const from = Math.max(s.from, reached);
+    if (s.to > from) total += s.to - from;
+    reached = Math.max(reached, s.to);
+  }
+  return total;
+}
+
 export function duration(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return `${Math.max(0, Math.round(ms / 1000))}s`;
+  // Round to the second first, so 59.6s reads "1m", not "60s".
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return `${seconds}s`;
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
