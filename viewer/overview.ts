@@ -48,7 +48,7 @@ function filtersHtml(shown: number, total: number) {
   return `
     <div class="overview-filters" role="group" aria-label="Filter the board">
       <label class="overview-repo">Repository <select data-overview-repo data-focus="overview-repo">${options}</select></label>
-      <button class="secondary overview-needs-me" data-overview-needs-me data-focus="overview-needs-me" aria-pressed="${filter.needsMe}" title="Only blocked sessions, and finished ones you haven't looked at since">Needs me (${needing})</button>
+      <button class="secondary overview-needs-me" data-overview-needs-me data-focus="overview-needs-me" aria-pressed="${filter.needsMe}" title="Only blocked sessions, and finished ones you haven't looked at since">Blocked or unseen (${needing})</button>
       ${filtered ? `<span class="overview-shown">${shown} of ${total} sessions</span>` : ""}
     </div>`;
 }

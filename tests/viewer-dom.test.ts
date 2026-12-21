@@ -1063,7 +1063,7 @@ describe("viewer page", () => {
       await page.settle();
       const shown = () => [...page.document.querySelectorAll(".agent-card")].map((el) => el.getAttribute("data-session-id")).sort();
       expect(shown()).toEqual(["mm_one", "mm_three", "mm_two"]);
-      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Needs me (1)");
+      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Blocked or unseen (1)");
 
       const picker = page.document.querySelector("[data-overview-repo]");
       if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no repository picker");
