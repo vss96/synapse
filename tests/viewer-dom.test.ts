@@ -566,6 +566,20 @@ describe("viewer page", () => {
       expect(page.server.archived).toEqual([["mm_b", true]]);
     });
 
+    it("leaves out one pinned in another tab, even while the list is held", async () => {
+      const [a, b] = [plan("mm_a"), plan("mm_b")];
+      const done = { ...inRepo("one"), totalTasks: 1, completedTasks: 1 };
+      const page = openViewer({ docs: [a, b], items: [listItem(a, done), listItem(b, done)] });
+      await page.settle();
+      page.document.querySelector("#session-list")?.dispatchEvent(new page.window.Event("pointerenter"));
+      page.window.localStorage.setItem("synapse.pins", JSON.stringify(["mm_a"]));
+      page.window.dispatchEvent(new page.window.StorageEvent("storage", { key: "synapse.pins" }));
+      expect(page.document.querySelector("[data-archive-finished]")?.textContent).toBe("Archive 1 done");
+      page.click("[data-archive-finished]");
+      await page.settle();
+      expect(page.server.archived).toEqual([["mm_b", true]]);
+    });
+
     it("gives an archived session its place back when restored, and drops the pin of a deleted one", async () => {
       const page = threeSessions();
       await page.settle();

@@ -141,6 +141,9 @@ function togglePin(id: string) {
   renderSessions();
 }
 
+/** Whether a group's "Archive done" takes this session. One pinned in another tab may still be listed there while the order is held. */
+const archivesInBulk = (s: MindmapListItem) => isFinished(s) && !pins().includes(s.id);
+
 /** Where a session ran, beside its time. A flat list has no group headings to say the rest. */
 function placeHtml(s: MindmapListItem, flat: boolean) {
   const place = [flat ? repoName(s) : undefined, worktreeName(s), flat && s.archivedAt ? "archived" : undefined].filter(Boolean);
@@ -354,7 +357,7 @@ function drawSessionList() {
         // The archive starts collapsed, but it's all that's listed once someone asks for it.
         const collapsed = !state.showArchived && collapsedGroups.has(g.key);
         // Pinned sessions are ones to keep an eye on, so no button archives them in bulk.
-        const finished = g.key === ARCHIVED_GROUP || g.key === PINNED_GROUP ? 0 : g.items.filter(isFinished).length;
+        const finished = g.key === ARCHIVED_GROUP || g.key === PINNED_GROUP ? 0 : g.items.filter(archivesInBulk).length;
         return `
         <div class="session-group">
           <div class="session-group-row">
@@ -392,7 +395,7 @@ function onSessionClick(e: MouseEvent) {
   const finished = e.target.closest<HTMLElement>("[data-archive-finished]")?.dataset.archiveFinished;
   if (finished !== undefined) {
     const group = groupWithPinned(visibleSessions(state.sessions, sessionView()), heldOrder ? heldPins : pins()).find((g) => g.key === finished);
-    if (group) void archiveSessions(group.items.filter(isFinished).map((s) => s.id));
+    if (group) void archiveSessions(group.items.filter(archivesInBulk).map((s) => s.id));
     return;
   }
   const head = e.target.closest<HTMLElement>(".session-group-head");
