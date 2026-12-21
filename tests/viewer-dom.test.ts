@@ -1084,6 +1084,17 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
     });
 
+    it("counts a session's other blocked tasks, and says how long a working agent has been quiet", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const quietSince = Timestamp.parse(new Date(Date.now() - 45 * 60_000).toISOString());
+      const items = [listItem(one, { activeTask: "First", updatedAt: quietSince }), listItem(two, { blockedTasks: 3, blockedTask: "Second" })];
+      const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+      await page.settle();
+      expect(page.document.querySelector(".lane-blocked .agent-more")?.textContent).toBe("+2 more");
+      expect(page.document.querySelector(".lane-working .agent-stalled")?.textContent).toContain("Quiet for 45m");
+      expect(page.document.querySelectorAll(".agent-stalled").length).toBe(1);
+    });
+
     it("filters by repository and by what needs you, and remembers it", async () => {
       const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
       const items = [

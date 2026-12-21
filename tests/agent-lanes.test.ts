@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MindmapId, type MindmapListItem } from "../src/model/schema.js";
-import { ALL_SESSIONS, attentionChange, filterOverview, laneOf, needsYou, parseOverviewFilter, sessionsByLane, tabTitle } from "../viewer/agent-lanes.js";
+import { ALL_SESSIONS, attentionChange, STALLED_AFTER_MS, filterOverview, isStalled, laneOf, needsYou, parseOverviewFilter, sessionsByLane, tabTitle } from "../viewer/agent-lanes.js";
 import { IDLE_AFTER_MS } from "../viewer/session-filter.js";
 
 const UPDATED = "2026-10-30T12:00:00.000Z";
@@ -21,6 +21,15 @@ describe("overview lanes", () => {
 
   it("counts an active task nobody has touched for a day as waiting, not working", () => {
     expect(laneOf(session("mm_a", { activeTask: "Doing" }), NOW + IDLE_AFTER_MS)).toBe("waiting");
+  });
+
+  it("notices a working agent that has gone quiet, but not a blocked, finished or abandoned one", () => {
+    const at = Date.parse(UPDATED) + STALLED_AFTER_MS;
+    expect(isStalled(session("mm_a", { activeTask: "Doing" }), at - 1)).toBe(false);
+    expect(isStalled(session("mm_a", { activeTask: "Doing" }), at)).toBe(true);
+    expect(isStalled(session("mm_a", { activeTask: "Doing", blockedTasks: 1 }), at)).toBe(false);
+    expect(isStalled(session("mm_a", { completedTasks: 2 }), at)).toBe(false);
+    expect(isStalled(session("mm_a", { activeTask: "Doing" }), Date.parse(UPDATED) + IDLE_AFTER_MS + 1)).toBe(false);
   });
 
   it("leaves archived sessions off the board and keeps each lane in the order given", () => {
