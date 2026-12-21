@@ -7,6 +7,8 @@ import type { Box, Camera, Size } from "./camera.js";
 
 /** The largest drawing: with the panel's border, 180 by 120 pixels. */
 export const MINIMAP_MAX: Size = { w: 178, h: 118 };
+/** How far the panel sits from the canvas's top and right edges; index.html places it there. */
+const INSET = 12;
 /** A very wide or very tall map keeps its proportions, inside a panel big enough to click beside its close button. */
 const MINIMAP_MIN = 72;
 /** The smallest outline, so a far zoomed-in view doesn't shrink to nothing. */
@@ -27,6 +29,11 @@ export function miniMap(scene: Size): MiniMap {
   const w = Math.max(MINIMAP_MIN, scene.w * scale);
   const h = Math.max(MINIMAP_MIN, scene.h * scale);
   return { scale, w, h, ox: (w - scene.w * scale) / 2, oy: (h - scene.h * scale) / 2, scene };
+}
+
+/** Where the panel is on a canvas `view` wide, its border included. */
+export function panelBox(map: MiniMap, view: Size): Box {
+  return { x: view.w - INSET - (map.w + 2), y: INSET, w: map.w + 2, h: map.h + 2 };
 }
 
 export function toMini(map: MiniMap, box: Box): Box {

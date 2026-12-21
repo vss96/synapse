@@ -4,6 +4,7 @@ import {
   MIN_SCALE,
   READABLE_SCALE,
   centerCamera,
+  clearCovers,
   fitCamera,
   fitScale,
   pathCamera,
@@ -145,5 +146,60 @@ describe("viewer camera", () => {
     it("has a camera for an empty path", () => {
       expect(pathCamera([], view).scale).toBe(1);
     });
+  });
+});
+
+describe("clearing the panels over the canvas", () => {
+  const view = { w: 800, h: 600 };
+  const cam: Camera = { scale: 1, tx: 0, ty: 0 };
+  /** A panel at the top right: from x 600 to 788, y 12 to 132. */
+  const panel = { x: 600, y: 12, w: 188, h: 120 };
+  const always = () => [panel];
+  const card = (x: number, y: number, w = 200, h = 80): Box => ({ x, y, w, h });
+
+  it("leaves the camera alone while no card is under one", () => {
+    expect(clearCovers(cam, [card(100, 40)], view, always)).toBe(cam);
+    expect(clearCovers(cam, [card(550, 40)], view, () => [])).toBe(cam);
+  });
+
+  it("moves a covered card the shorter way out: down, or aside", () => {
+    // Below the panel is 100px away, past its left side 168.
+    expect(clearCovers(cam, [card(560, 40)], view, always)).toEqual({ scale: 1, tx: 0, ty: 100 });
+    expect(clearCovers(cam, [card(410, 40)], view, always)).toEqual({ scale: 1, tx: -18, ty: 0 });
+  });
+
+  it("works in view pixels at any zoom", () => {
+    expect(clearCovers({ scale: 2, tx: 10, ty: 0 }, [card(275, 20, 100, 40)], view, always)).toEqual({ scale: 2, tx: 10, ty: 100 });
+  });
+
+  it("clears every card without pushing one off the canvas", () => {
+    // Going down would take the low card off the bottom, so they go left.
+    expect(clearCovers(cam, [card(560, 40), card(300, 500)], view, always)).toEqual({ scale: 1, tx: -168, ty: 0 });
+    const two = [card(560, 40), card(380, 90)];
+    const moved = clearCovers(cam, two, view, always);
+    expect(two.every((b) => b.x + moved.tx + b.w <= panel.x - 8 || b.y + moved.ty >= panel.y + panel.h + 8)).toBe(true);
+  });
+
+  it("gets out from under two panels at once", () => {
+    const find = { x: 12, y: 12, w: 270, h: 30 };
+    expect(clearCovers(cam, [card(100, 12)], view, () => [find, panel])).toEqual({ scale: 1, tx: 0, ty: 38 });
+  });
+
+  it("stays put for a card too big to get clear, and clears the others it can", () => {
+    expect(clearCovers(cam, [card(8, 8, 784, 584)], view, always)).toBe(cam);
+    const moved = clearCovers(cam, [card(560, 40), card(8, 40, 600, 80)], view, always);
+    expect(moved.ty).toBe(100);
+  });
+
+  it("counts on the panel going away, or coming up, as the camera moves", () => {
+    // The panel goes once the camera is 50px along, so that's all the card needs.
+    const goes = (c: Camera) => (c.ty < 50 ? [panel] : []);
+    expect(clearCovers(cam, [card(560, 40)], view, goes)).toEqual({ scale: 1, tx: 0, ty: 100 });
+    // Clear of the find box it would be under a panel that only comes up once it has moved down.
+    const find = { x: 560, y: 12, w: 100, h: 30 };
+    const comesUp = (c: Camera) => (c.ty > 0 ? [find, { ...panel, y: 50, h: 300 }] : [find]);
+    const moved = clearCovers(cam, [card(560, 12)], view, comesUp);
+    expect(moved.ty).toBe(0);
+    expect(moved.tx).not.toBe(0);
   });
 });

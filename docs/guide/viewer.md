@@ -116,9 +116,11 @@ Picking something in the sidebar brings it into view: jumping along a link in th
 
 When part of the map is out of view, a small drawing of it appears at the top right of the canvas, so you don't lose track of where you are. Each card is a rectangle in the color of its status or concept type, and a blue outline marks the part you're looking at.
 
-Click in it to move there, or drag to move around. The zoom stays as it is. It goes away once the whole map is in view, and a canvas too small for it, such as in a narrow window, never has one.
+Jumping to a card, from the find box, the keyboard, the sidebar or **Catch up**, keeps it clear of the minimap: the canvas moves a little further if the card would be under it.
 
-Hover over it and click **×** to hide it. The viewer remembers this, and **▣ Minimap** then appears in the controls to bring it back. It's an aid for the mouse: from the keyboard, the arrow keys move between cards and bring each one into view.
+Click in the minimap to move there, or drag to move around. The zoom stays as it is. It goes away once the whole map is in view, and a canvas too small for it, such as in a narrow window, never has one.
+
+Hover over it and click **×** to hide it. The viewer remembers this, and **▣ Minimap** then appears in the controls to bring it back. If the whole map is in view when you press it, a message says so, and the minimap appears once part of the map is out of view. It's an aid for the mouse: from the keyboard, the arrow keys move between cards and bring each one into view.
 
 ## What changed since you last looked
 

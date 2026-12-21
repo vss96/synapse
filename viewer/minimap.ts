@@ -5,7 +5,7 @@
  */
 
 import type { Box, Camera, Size } from "./camera.js";
-import { moveView, onCameraChange } from "./canvas.js";
+import { moveView, onCameraChange, setCover } from "./canvas.js";
 import { byId, setHtml } from "./dom.js";
 import {
   boundsOf,
@@ -14,11 +14,13 @@ import {
   grabOffset,
   miniMap,
   outOfView,
+  panelBox,
   roomForMinimap,
   toMini,
   viewOutline,
 } from "./minimap-geometry.js";
 import { remember, remembered } from "./panels.js";
+import { toast } from "./toast.js";
 
 /** A card as the minimap draws it: where it is in the scene, and its tone class ("" when neutral). */
 export interface MiniCard {
@@ -44,13 +46,19 @@ let canvas: Size = { w: 0, h: 0 };
 /** The pointer dragging in the minimap, if one is, and where it holds the view (see grabOffset). */
 let drag: { pointer: number; dx: number; dy: number } | null = null;
 
+/** Whether the panel shows with the camera there, on a view and canvas of these sizes. */
+function showsAt(cam: Camera, above: Size, whole: Size): boolean {
+  return cardBounds !== null && !closed && roomForMinimap(whole) && fitsAboveControls(above) && outOfView(cardBounds, cam, above);
+}
+
+// The canvas keeps the cards it brings into view out from under the panel.
+setCover((cam, above, whole) => (showsAt(cam, above, whole) ? panelBox(map, above) : null));
+
 /** Show or hide the panel and move its outline. Runs on every camera move, so it leaves the cards alone. */
 function update() {
-  const roomy = roomForMinimap(canvas);
-  showBtn.hidden = !closed || !roomy;
+  showBtn.hidden = !closed || !roomForMinimap(canvas);
   // Mid-drag it stays even once everything is in view, rather than vanish from under the pointer.
-  const wanted =
-    cardBounds !== null && !closed && roomy && fitsAboveControls(view) && (drag !== null || outOfView(cardBounds, camera, view));
+  const wanted = drag !== null ? cardBounds !== null : showsAt(camera, view, canvas);
   panel.hidden = !wanted;
   if (!wanted) return;
   const { x, y, w, h } = viewOutline(map, camera, view);
@@ -92,7 +100,17 @@ function setClosed(next: boolean) {
 }
 
 closeBtn.onclick = () => setClosed(true);
-showBtn.onclick = () => setClosed(false);
+showBtn.onclick = () => {
+  const hadFocus = document.activeElement === showBtn;
+  setClosed(false);
+  // The button is gone now: don't leave the keyboard at the top of the page.
+  if (hadFocus) byId("zoom-in").focus();
+  // And with nothing to show it would look as though pressing it did nothing.
+  if (panel.hidden) {
+    const inView = cardBounds !== null && !outOfView(cardBounds, camera, view);
+    toast(inView ? "The minimap shows when part of the map is out of view" : "There's no room for the minimap here");
+  }
+};
 
 /** The scene point under the pointer. */
 function scenePoint(e: PointerEvent) {

@@ -5,6 +5,7 @@ import type { MindmapDocument } from "../src/model/schema.js";
 import {
   READABLE_SCALE,
   centerCamera,
+  clearCovers,
   fitCamera,
   fitScale,
   pathCamera,
@@ -44,6 +45,7 @@ export function showNode(id: string): void {
 
 const viewport = byId("viewport");
 export const svgEl = byId("svg", SVGSVGElement);
+const findBox = query(".map-search");
 
 let camera: Camera = { scale: 1, tx: 0, ty: 0 };
 /** The pointer dragging the canvas, if one is. */
@@ -90,11 +92,29 @@ export function onCameraChange(listener: CameraListener): void {
   cameraListener = listener;
 }
 
+/** The panel over the canvas that a camera would bring up, if any, in view pixels. */
+type Cover = (camera: Camera, view: Size, canvas: Size) => Box | null;
+let coverAt: Cover = () => null;
+
+export function setCover(cover: Cover): void {
+  coverAt = cover;
+}
+
+const canvasSize = (): Size => ({ w: viewport.clientWidth, h: viewport.clientHeight });
+
+/** `next`, moved if need be so that the find box and the minimap hide none of these cards. */
+function clearOfPanels(next: Camera, boxes: readonly Box[]): Camera {
+  const view = viewSize();
+  const canvas = canvasSize();
+  const find = { x: findBox.offsetLeft, y: findBox.offsetTop, w: findBox.offsetWidth, h: findBox.offsetHeight };
+  return clearCovers(next, boxes, view, (c) => [find, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
+}
+
 function applyTransform() {
   const { scale, tx, ty } = camera;
   // Measured before the scene changes, so panning doesn't make the browser lay the page out twice.
   const view = viewSize();
-  const canvas = { w: viewport.clientWidth, h: viewport.clientHeight };
+  const canvas = canvasSize();
   svgEl.querySelector(".scene")?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
   cameraListener(camera, view, canvas);
 }
@@ -140,7 +160,8 @@ function initialView() {
   if (fitScale(sceneSize, viewSize()) >= READABLE_SCALE) return fitView();
   const active = doc && nodeById(doc, activeNodeId(doc));
   if (!doc || !active || active.type === "root") return focusActive();
-  camera = pathCamera([...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []), viewSize());
+  const path = [...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []);
+  camera = clearOfPanels(pathCamera(path, viewSize()), path.slice(-1)); // the active task, at its end
   applyTransform();
 }
 
@@ -152,7 +173,7 @@ export function revealNodes(ids: readonly string[]): void {
   const y = Math.min(...boxes.map((b) => b.y));
   const w = Math.max(...boxes.map((b) => b.x + b.w)) - x;
   const h = Math.max(...boxes.map((b) => b.y + b.h)) - y;
-  camera = revealCamera(camera, { x, y, w, h }, viewSize());
+  camera = clearOfPanels(revealCamera(camera, { x, y, w, h }, viewSize()), boxes);
   applyTransform();
 }
 

@@ -7,6 +7,7 @@ import {
   grabOffset,
   miniMap,
   outOfView,
+  panelBox,
   roomForMinimap,
   toMini,
   viewOutline,
@@ -36,6 +37,12 @@ describe("miniMap", () => {
   it("draws nothing to scale for an empty scene", () => {
     expect(miniMap({ w: 0, h: 0 }).scale).toBe(0);
     expect(fromMini(miniMap({ w: 0, h: 0 }), 10, 10)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("panelBox", () => {
+  it("is the panel with its border, 12px in from the canvas's top right", () => {
+    expect(panelBox(map, view)).toEqual({ x: 608, y: 12, w: 180, h: 81 });
   });
 });
 

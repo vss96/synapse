@@ -1124,6 +1124,70 @@ describe("viewer page", () => {
       expect(hidden(page, "#minimap-btn")).toBe(true);
     });
 
+    /** Where a card is drawn on screen. */
+    function onScreen(page: ReturnType<typeof openViewer>, id: string) {
+      const [tx = 0, ty = 0, scale = 1] = page.transform()?.match(/-?[\d.]+/g)?.map(Number) ?? [];
+      const rect = page.document.querySelector(`.node-group[data-node-id="${id}"] .node-rect`);
+      const at = (name: string) => Number(rect?.getAttribute(name));
+      return { x: at("x") * scale + tx, y: at("y") * scale + ty, w: at("width") * scale, h: at("height") * scale };
+    }
+    /** Drags the canvas. */
+    function pan(page: ReturnType<typeof openViewer>, dx: number, dy: number) {
+      const canvas = page.document.querySelector("#viewport");
+      if (canvas) Object.defineProperty(canvas, "setPointerCapture", { value: () => {}, configurable: true });
+      pointer(page, "#viewport", "pointerdown", 0, 0);
+      pointer(page, "#viewport", "pointermove", dx, dy);
+      pointer(page, "#viewport", "pointerup", dx, dy);
+    }
+
+    it("counts a card under it as hidden, and brings a found card clear of it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 800, 600);
+      await page.settle();
+      page.click("#zoom-focus"); // full size, so the card is smaller than the canvas
+      page.type("#map-search", "Second");
+      // Park the card at the top right, well inside the margin that alone would leave it there.
+      const card = onScreen(page, "mm_one_second");
+      pan(page, 800 - 41 - (card.x + card.w), 44 - card.y);
+      expect(hidden(page, "#minimap")).toBe(false);
+      /** Whether the card is under the panel, by its size on screen. */
+      const covered = () => {
+        const at = onScreen(page, "mm_one_second");
+        const width = Number(page.document.querySelector("#minimap-svg")?.getAttribute("width")) + 2;
+        const height = Number(page.document.querySelector("#minimap-svg")?.getAttribute("height")) + 2;
+        return at.x + at.w > 800 - 12 - width && at.y < 12 + height;
+      };
+      expect(covered()).toBe(true);
+      page.type("#map-search", "Second");
+      expect(covered()).toBe(false);
+    });
+
+    it("says why pressing its button showed nothing, and keeps the keyboard on the controls", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#zoom-fit");
+      const button = page.document.querySelector("#minimap-btn");
+      if (!(button instanceof page.window.HTMLElement)) throw new Error("no button");
+      button.focus();
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      expect(page.document.activeElement?.id).toBe("zoom-in");
+      expect(page.document.querySelector("#toasts")?.textContent).toContain("The minimap shows when part of the map is out of view");
+    });
+
+    it("says nothing when the button brings it up", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#minimap-btn");
+      expect(page.document.querySelector("#toasts")?.textContent).toBe("");
+    });
+
     it("is left out of a small canvas", async () => {
       const page = openViewer({ docs: [plan("mm_one")] });
       sized(page, 390, 500);
