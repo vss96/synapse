@@ -67,15 +67,18 @@ const TouchFields = {
   source: z.enum(["watcher", "git"]).optional(),
 };
 
+/** Defaults to none: mindmaps written by early versions have edits without the field. */
+const Changes = z.array(CodeChange).default([]);
+
 /** A file the agent touched. Reads carry no changes; renames always know the previous path. */
 export const FileTouch = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), ...TouchFields }),
   z.object({
     action: z.enum(FILE_ACTIONS).exclude(["read", "rename"]),
-    changes: z.array(CodeChange),
+    changes: Changes,
     ...TouchFields,
   }),
-  z.object({ action: z.literal("rename"), previousPath: Text, changes: z.array(CodeChange), ...TouchFields }),
+  z.object({ action: z.literal("rename"), previousPath: Text, changes: Changes, ...TouchFields }),
 ]);
 export type FileTouch = z.infer<typeof FileTouch>;
 export type EditTouch = Exclude<FileTouch, { action: "read" }>;

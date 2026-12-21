@@ -115,11 +115,15 @@
     border-bottom: 1px solid var(--border);
     padding: 10px 18px;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 8px 12px;
     flex-shrink: 0;
     z-index: 20;
   }
+
+  /* Labels stay on one line; the session name gives up room first, then the header wraps. */
+  header button, header .progress-summary, .controls button { white-space: nowrap; }
 
   header h1 {
     font-size: 16px;
@@ -968,7 +972,9 @@
   .link-item:hover { background: var(--panel-2); border-color: var(--blue); }
   .link-item-line { display: block; }
   .link-item-notes { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .child-item { padding: 6px 10px; }
+  .child-item { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; }
+  .child-item > :first-child { flex-shrink: 0; }
+  .status-icon { font-weight: 700; color: color-mix(in srgb, var(--c) var(--tone-text), var(--text)); }
 
   /* Now / Next: the session's blocked, active and next tasks, at the top of the root's Inspector. */
   .now-next-item { border-left: 3px solid var(--c); padding: 7px 10px; }
@@ -1242,6 +1248,8 @@
     margin-bottom: 2px;
   }
 
+  .activity-on { margin-top: 2px; font-size: 11px; color: var(--muted); }
+
   /* ── Overview board: every session in lanes, in place of the map and the sidebar ── */
   .overview { display: none; }
   body.overview-open .overview {
@@ -1418,6 +1426,7 @@
 
   .controls {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     margin-left: auto;
     background: var(--panel);
@@ -1642,21 +1651,25 @@
 
   /* ── Narrower screens ── */
   /* The header shortens its labels so the session name stays readable. */
-  @media (max-width: 1400px) {
+  @media (max-width: 1600px) {
     .label-long { display: none; }
     .label-short { display: inline; }
   }
 
-  @media (max-width: 1200px) {
-    #toolbar .btn-label, .sessions-search-row .btn-label, .overview-btn .btn-label { display: none; }
+  @media (max-width: 1400px) {
+    #toolbar .btn-label, .overview-btn .btn-label { display: none; }
     #toolbar button { padding: 5px 9px; }
+  }
+
+  @media (max-width: 1200px) {
+    .sessions-search-row .btn-label { display: none; }
     #sessions { width: 220px; }
     #sidebar { width: 310px; }
   }
 
   /* Side-pane widths: sessions become a drawer and the sidebar moves below the canvas. */
   @media (max-width: 900px) {
-    header { flex-wrap: wrap; row-gap: 8px; padding: 8px 12px; }
+    header { padding: 8px 12px; }
     .view-switcher { margin-left: 0; }
     .progress-summary { margin-left: 0; padding-left: 0; border-left: none; }
 

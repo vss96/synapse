@@ -59,6 +59,7 @@ viewer/
   shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
   timeline-bar.ts  The timeline strip under the header
   display.ts       Labels, glyphs, tones and tallies
+  activity-text.ts  Taking apart activity messages for display (pure, unit-tested)
   dom.ts           DOM and text helpers
   layout.ts        Tree layout: views, folding, card positions, wrapped grids (pure, unit-tested)
   link-routing.ts  Flow link curves and label pills (pure, unit-tested)
