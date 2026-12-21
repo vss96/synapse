@@ -624,6 +624,121 @@ describe("viewer page", () => {
     expect(height("mm_one_first")).toBe(height("mm_one_second") + 13);
   });
 
+  describe("command menu", () => {
+    type Page = ReturnType<typeof openViewer>;
+    const isOpen = (page: Page) => page.document.querySelector("#command-menu")?.hasAttribute("open");
+    const labels = (page: Page) => [...page.document.querySelectorAll(".command-label")].map((el) => el.textContent);
+    const key = (page: Page, selector: string, init: { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) =>
+      page.document.querySelector(selector)?.dispatchEvent(new page.window.KeyboardEvent("keydown", { bubbles: true, ...init }));
+    const type = (page: Page, text: string) => {
+      const input = page.document.querySelector("#command-input");
+      if (!(input instanceof page.window.HTMLInputElement)) throw new Error("No command box");
+      input.value = text;
+      input.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+    };
+
+    it("opens a session by part of its title, and closes", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      expect(isOpen(page)).toBe(true);
+      expect(labels(page)[0]).toBe("Session mm_two"); // the open session isn't somewhere to go
+      type(page, "two");
+      key(page, "#command-input", { key: "Enter" });
+      await page.settle();
+      expect(isOpen(page)).toBe(false);
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("runs an action picked with the arrows, wrapping around, and offers only what's possible", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      key(page, "body", { key: "k", ctrlKey: true });
+      expect(labels(page)).toContain("Fit the whole map");
+      expect(labels(page)).not.toContain("Catch up on the next changed card"); // nothing to catch up on
+      key(page, "#command-input", { key: "ArrowUp" });
+      expect(page.document.querySelector('.command[aria-selected="true"] .command-label')?.textContent).toBe(labels(page).at(-1) ?? "");
+      type(page, "overview");
+      key(page, "#command-input", { key: "Enter" });
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      key(page, "body", { key: "k", metaKey: true });
+      expect(labels(page)).not.toContain("Fit the whole map");
+    });
+
+    it("stays shut over another dialog, and leaves Ctrl+K alone in a text box on macOS only", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      const on = (platform: string) => Object.defineProperty(page.window.navigator, "platform", { value: platform, configurable: true });
+      on("Win32");
+      key(page, "#map-search", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(true);
+      key(page, "#command-input", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(false);
+      on("MacIntel");
+      key(page, "body", { key: "k", metaKey: true });
+      key(page, "#command-input", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(true);
+      key(page, "#command-input", { key: "k", metaKey: true });
+      key(page, "#map-search", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(false);
+      page.press("body", "?");
+      key(page, "body", { key: "k", metaKey: true });
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("escapes a session's title and leaves archived sessions out", async () => {
+      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const items = [listItem(one), listItem(two, { title: "<img src=x>" }), listItem(three, { archivedAt: three.updatedAt })];
+      const page = openViewer({ docs: [one, two, three], items });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      expect(labels(page)).toContain("<img src=x>");
+      expect(page.document.querySelector("#command-list img")).toBeNull();
+      expect(labels(page)).not.toContain("Session mm_three");
+    });
+
+    it("fits the map with Shift+1 and zooms to the selected branch with Shift+2, but not while typing", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.click("#zoom-in");
+      const zoomed = page.transform();
+      key(page, "#map-search", { key: "!", code: "Digit1", shiftKey: true });
+      expect(page.transform()).toBe(zoomed);
+      key(page, "body", { key: "!", code: "Digit1", shiftKey: true });
+      const fitted = page.transform();
+      expect(fitted).not.toBe(zoomed);
+      page.click("#zoom-in");
+      key(page, "body", { key: '"', code: "Digit2", shiftKey: true });
+      expect(page.transform()).not.toBe(zoomed);
+    });
+
+    it("keeps focus in the box when something else in the menu is clicked", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      type(page, "zzzz");
+      const press = (selector: string) => {
+        const e = new page.window.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        page.document.querySelector(selector)?.dispatchEvent(e);
+        return e.defaultPrevented; // the browser moves focus unless the page prevents it
+      };
+      expect(press(".command-none")).toBe(true);
+      expect(press("#command-input")).toBe(false);
+    });
+
+    it("brings the selected card back before zooming to it with Shift+2", async () => {
+      const doc = plan("mm_one");
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      const card = () => page.document.querySelector('.node-group[data-node-id="mm_one_first"]');
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      page.click('#view-switcher [data-mode="hld"]');
+      expect(card()).toBeNull();
+      key(page, "body", { key: "@", code: "Digit2", shiftKey: true });
+      expect(card()).not.toBeNull();
+    });
+  });
+
   describe("keyboard shortcuts", () => {
     const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
     const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");
@@ -1206,6 +1321,17 @@ describe("viewer page", () => {
       expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_two");
     });
 
+    it("counts a session's other blocked tasks, and says how long a working agent has been quiet", async () => {
+      const [one, two] = [plan("mm_one"), plan("mm_two")];
+      const quietSince = Timestamp.parse(new Date(Date.now() - 45 * 60_000).toISOString());
+      const items = [listItem(one, { activeTask: "First", updatedAt: quietSince }), listItem(two, { blockedTasks: 3, blockedTask: "Second" })];
+      const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+      await page.settle();
+      expect(page.document.querySelector(".lane-blocked .agent-more")?.textContent).toBe("+2 more");
+      expect(page.document.querySelector(".lane-working .agent-stalled")?.textContent).toContain("Quiet for 45m");
+      expect(page.document.querySelectorAll(".agent-stalled").length).toBe(1);
+    });
+
     it("filters by repository and by what needs you, and remembers it", async () => {
       const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
       const items = [
@@ -1217,7 +1343,7 @@ describe("viewer page", () => {
       await page.settle();
       const shown = () => [...page.document.querySelectorAll(".agent-card")].map((el) => el.getAttribute("data-session-id")).sort();
       expect(shown()).toEqual(["mm_one", "mm_three", "mm_two"]);
-      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Needs me (1)");
+      expect(page.document.querySelector("[data-overview-needs-me]")?.textContent).toBe("Blocked or unseen (1)");
 
       const picker = page.document.querySelector("[data-overview-repo]");
       if (!(picker instanceof page.window.HTMLSelectElement)) throw new Error("no repository picker");

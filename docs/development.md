@@ -58,6 +58,8 @@ viewer/
   viewed.ts        "Viewed" marks on changed files, and which have changed since (pure, unit-tested)
   viewed-store.ts  Remembering those marks per session
   toast.ts         Short messages, with an optional Undo
+  command-menu.ts  The command menu (⌘K)
+  command-match.ts  Matching the command menu's entries (pure, unit-tested)
   shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
   timeline-bar.ts  The timeline strip under the header
   display.ts       Labels, glyphs, tones and tallies

@@ -5,6 +5,7 @@ import { aggregateFiles } from "../src/model/file-stats.js";
 import type { MindmapDocument } from "../src/model/schema.js";
 import { setViewMode, showNode } from "./canvas.js";
 import { saveCollapsed } from "./collapse.js";
+import "./command-menu.js";
 import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
 import { byId, errorMessage, serverJson, shortcutBlocked } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
