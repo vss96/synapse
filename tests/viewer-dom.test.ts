@@ -614,6 +614,24 @@ describe("viewer page", () => {
       expect(listed.has("o") && listed.has("n")).toBe(true);
     });
 
+    it("keeps the page's shortcuts off while the list is open", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      await page.settle();
+      const hash = page.window.location.hash;
+      const sidebarCollapsed = page.document.body.classList.contains("sidebar-collapsed");
+      page.press("body", "?");
+      for (const target of ["body", "#shortcuts-close"]) {
+        for (const key of ["/", "o", "n", "]"]) page.press(target, key);
+        page.document.querySelector(target)?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
+      }
+      await page.settle();
+      expect(isOpen(page)).toBe(true);
+      expect(page.document.activeElement?.id).not.toBe("map-search");
+      expect(page.document.body.classList.contains("overview-open")).toBe(false);
+      expect(page.document.body.classList.contains("sidebar-collapsed")).toBe(sidebarCollapsed);
+      expect(page.window.location.hash).toBe(hash);
+    });
+
     it("leaves ? alone while you type", async () => {
       const page = openViewer({ docs: [plan("mm_one")] });
       await page.settle();
