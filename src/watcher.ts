@@ -4,6 +4,7 @@ import { watch, existsSync, realpathSync, statSync, type FSWatcher } from "node:
 import path from "node:path";
 import * as store from "./store.js";
 import { collectsWorkspaceChanges, fileTouchTarget, recordedPaths, upsertFileTouches } from "./model/file-touch.js";
+import { printablePath } from "./model/printable-path.js";
 import { now, type Checkout, type EditTouch, type MindmapDocument, type MindmapId } from "./model/schema.js";
 
 const execFileAsync = promisify(execFile);
@@ -160,38 +161,44 @@ const MAX_BATCH_TOUCHES = 100;
  */
 export async function inspectGitChanges(workspacePath: string): Promise<EditTouch[]> {
   if (!existsSync(workspacePath)) {
-    throw new Error(`Workspace path does not exist: ${workspacePath}`);
+    throw new Error(`Workspace path does not exist: ${printablePath(workspacePath)}`);
   }
 
-  const [prefix, { stdout: statusOut }, { stdout: numstatOut }] = await Promise.all([
-    git(workspacePath, ["rev-parse", "--show-prefix"]).then((out) => out.trim()),
-    execFileAsync("git", ["status", "--porcelain"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
-    execFileAsync("git", ["diff", "--numstat", "HEAD"], { cwd: workspacePath }).catch(() => ({ stdout: "" })),
+  // -z: names as they are, NUL-separated. Otherwise git puts those with spaces, quotes or non-ASCII characters in quotes.
+  const [prefix, statusOut, numstatOut] = await Promise.all([
+    git(workspacePath, ["rev-parse", "--show-prefix"]).then((out) => out.replace(/\n$/, "")),
+    git(workspacePath, ["status", "--porcelain", "-z"]),
+    git(workspacePath, ["diff", "--numstat", "-z", "HEAD"]),
   ]);
 
+  // `added TAB removed TAB path`; a rename has no path there, and its old and new names follow as two more fields.
   const statsMap = new Map<string, string>();
-  for (const line of numstatOut.split("\n")) {
-    if (!line.trim()) continue;
-    const [added, removed, filePath] = line.split("\t");
-    if (filePath && added !== undefined && removed !== undefined) {
-      statsMap.set(filePath.trim(), `+${added}/-${removed} lines`);
+  const stats = numstatOut.split("\0").values();
+  for (const record of stats) {
+    const [added, removed, ...rest] = record.split("\t");
+    if (removed === undefined) continue;
+    let filePath = rest.join("\t");
+    if (!filePath) {
+      stats.next(); // the old name
+      filePath = stats.next().value ?? "";
     }
+    statsMap.set(filePath, `+${added}/-${removed} lines`);
   }
 
   const changes: EditTouch[] = [];
   const timestamp = now();
-  for (const line of statusOut.split("\n")) {
-    if (!line.trim() || line.length < 4) continue;
-    const code = line.slice(0, 2);
-    const [from, to] = line.slice(3).trim().split(" -> ");
-    const filePath = (to ?? from ?? "").trim();
-    const previousPath = to !== undefined ? from?.trim() : undefined;
-    if (!filePath || shouldIgnorePath(filePath, code !== "??")) continue;
+  // `XY path`; a rename or copy is followed by the name it came from (new then old, the reverse of numstat).
+  const records = statusOut.split("\0").values();
+  for (const record of records) {
+    if (record.length < 4) continue;
+    const code = record.slice(0, 2);
+    const filePath = record.slice(3);
+    const previousPath = /[RC]/.test(code) ? records.next().value : undefined;
+    if (shouldIgnorePath(filePath, code !== "??")) continue;
 
     const diffStat = statsMap.get(filePath);
     const describe = (action: string) => (diffStat ? `Git ${action} (${diffStat})` : `Git ${action}`);
-    // Git quotes a name with a space or other special character. That can't be placed, so it stays as it is.
-    const fromWorkspace = (p: string) => (prefix && !p.startsWith('"') ? (path.posix.relative(prefix, p) || ".") + (p.endsWith("/") ? "/" : "") : p);
+    const fromWorkspace = (p: string) => (prefix ? (path.posix.relative(prefix, p) || ".") + (p.endsWith("/") ? "/" : "") : p);
     const common = { path: fromWorkspace(filePath), changes: [], timestamp, source: "git" as const };
     if (code.includes("R") && previousPath) {
       changes.push({ ...common, action: "rename", previousPath: fromWorkspace(previousPath), summary: describe("rename") });
@@ -394,7 +401,7 @@ export function ensureWorkspaceWatcher(mindmapId: MindmapId, workspacePath?: str
         targetNode,
         touches.map(([relPath, action]) => ({ path: relPath, action, changes: [], summary: `Auto-detected file ${action}`, timestamp: now(), source: "watcher" })),
       );
-      for (const [relPath, action] of touches) store.recordActivity(doc, `File ${action}: ${relPath}`, { nodeId: targetNode.id, file: relPath });
+      for (const [relPath, action] of touches) store.recordActivity(doc, `File ${action}: ${printablePath(relPath)}`, { nodeId: targetNode.id, file: relPath });
     });
   };
 

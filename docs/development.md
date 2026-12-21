@@ -39,6 +39,7 @@ src/
     kinds.ts       Enums (node types, statuses, change kinds, ...) and guards; no deps, used by the browser
     schema.ts      zod schemas: the source of the data model's types and boundary checks
     node.ts        Creating and attaching nodes
+    printable-path.ts  A file path made safe to write into text: control characters escaped
     file-touch.ts  Recording file touches on nodes, and which node they attach to
     file-stats.ts  Merging and aggregating file touches, and auto-detection; no deps, used by the browser
     changed-paths.ts  The files a session changed, as paths to compare sessions by; used by the browser

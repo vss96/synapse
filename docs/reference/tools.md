@@ -157,6 +157,8 @@ Inspect `git status` and `git diff` in the workspace and attach every modified, 
 | `workspacePath` | string | | Repository path. Defaults to the mindmap's `workspacePath`, then the server's working directory. It's saved to the mindmap, along with its repository as `repoPath` and its working tree as `checkout`. |
 | `targetNodeId` | string | | Node to attach changes to. Defaults to the active `in_progress` node. |
 
+File names are stored exactly as they are on disk. Where a tool writes a path into text (`get_plan_summary`, the `text` and Mermaid renders, activity messages), control characters, line separators and bidirectional-text marks are escaped, such as `\n` for a line break, so a file name can't add lines of its own.
+
 Returns `No uncommitted git changes detected in <path>.` when the tree is clean. Like any tool that changes a mindmap, it also points the workspace watcher at this mindmap, unless it has at least one task and all its tasks are completed.
 
 ## `link_nodes`
