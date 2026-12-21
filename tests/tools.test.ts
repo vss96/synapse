@@ -168,6 +168,7 @@ describe("MCP tools integration", () => {
     assert.equal(parentId && afterRemove.nodes[parentId], undefined);
     assert.equal(childId && afterRemove.nodes[childId], undefined, "descendants go too");
     assert.equal(childrenOf(afterRemove).length, 0);
+    assert.deepEqual(afterRemove.activityLog[0]?.removedIds?.slice().sort(), [parentId, childId].sort(), "the entry lists what went");
 
     assert.match(await ok("list_mindmaps"), new RegExp(doc.id));
     assert.match(await ok("delete_mindmap", { mindmapId: doc.id }), /deleted/);
@@ -358,6 +359,62 @@ describe("MCP tools integration", () => {
     const doc = await docFrom("get_mindmap", { mindmapId: created.mindmapId });
     assert.ok(JSON.stringify(doc).length > 10_000);
     assert.equal(taskOf(doc, step2.id).status, "in_progress");
+  });
+
+  it("records each status change on its activity entry, for the viewer's timeline", async () => {
+    const created = await ackFrom("create_mindmap", { title: "Statuses", initialPlan: [{ label: "One" }, { label: "Two" }, { label: "Three" }] });
+    const [one, two, three] = created.nodes ?? [];
+    assert.ok(one && two && three);
+    const mindmapId = created.mindmapId;
+    await ok("log_file_touch", { mindmapId, nodeId: one.id, path: "a.ts" });
+    await ok("update_plan_status", { mindmapId, nodeId: one.id, status: "completed", nextNodeId: two.id });
+    await ok("update_node", { mindmapId, nodeId: two.id, status: "blocked" });
+    await ok("update_node", { mindmapId, nodeId: two.id, notes: "Only notes" });
+    await ok("add_node", { mindmapId, parentId: "root", label: "Four", status: "in_progress" });
+    await ok("add_node", { mindmapId, parentId: "root", label: "Five" });
+
+    const doc = await docFrom("get_mindmap", { mindmapId });
+    const statuses = [...doc.activityLog].reverse().map((e) => [e.message.split(" ")[0], e.status ?? "-"]);
+    assert.deepEqual(statuses, [
+      ["Created", "-"],
+      ["[MODIFY]", "-"],
+      ["Started", "in_progress"],
+      ["Task", "completed"],
+      ["Started", "in_progress"],
+      ["Updated", "blocked"],
+      ["Updated", "-"],
+      ["Added", "in_progress"],
+      ["Added", "-"],
+    ]);
+  });
+
+  it("records the statuses that create_mindmap and map_architecture set, for the timeline", async () => {
+    const created = await docFrom("create_mindmap", {
+      title: "Set elsewhere",
+      initialPlan: [{ label: "Going", status: "in_progress", children: [{ label: "Stuck", status: "blocked" }] }, { label: "Later" }],
+    });
+    const logged = (doc: MindmapDocument) => [...doc.activityLog].reverse().map((e) => [e.message, e.status ?? "-"]);
+    assert.deepEqual(logged(created), [
+      ['Created mindmap "Set elsewhere"', "-"],
+      ['Started task "Going"', "in_progress"],
+      ['Task "Stuck" marked blocked', "blocked"],
+    ]);
+
+    const stuck = Object.values(created.nodes).find((n) => n.label === "Stuck");
+    assert.ok(stuck);
+    const mapped = await docFrom("map_architecture", {
+      mindmapId: created.id,
+      nodes: [
+        { key: stuck.id, label: "Stuck", type: "task", status: "in_progress" },
+        { key: "new", label: "New step", type: "task", status: "completed" },
+        { key: "idea", label: "Idea", type: "task" },
+      ],
+    });
+    assert.deepEqual(logged(mapped).slice(3).map(([message, status]) => [message?.split(":")[0], status]), [
+      ["Mapped HLD mental model", "-"],
+      ['Started task "Stuck"', "in_progress"],
+      ['Task "New step" marked completed', "completed"],
+    ]);
   });
 
   it("keeps every change when calls on one mindmap overlap", async () => {

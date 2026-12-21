@@ -123,6 +123,16 @@ function statusFor(type: ChildNodeType, status: TaskStatus | undefined, label: s
   return status;
 }
 
+/**
+ * Log a task's status when a tool sets it without saying so in its own entry, so the session timeline
+ * sees it: a task that starts out in progress, or one map_architecture changes.
+ */
+function recordStatus(doc: MindmapDocument, node: MindmapNode): void {
+  if (!isTask(node)) return;
+  const message = node.status === "in_progress" ? `Started task "${node.label}"` : `Task "${node.label}" marked ${node.status}`;
+  store.recordActivity(doc, message, { nodeId: node.id, status: node.status });
+}
+
 const isDescendant = (doc: MindmapDocument, id: NodeId, ancestor: NodeId): boolean => {
   for (let cur = doc.nodes[id]; cur && cur.type !== "root"; cur = doc.nodes[cur.parent]) {
     if (cur.parent === ancestor) return true;
@@ -246,6 +256,8 @@ const createMindmap = defineTool({
         attachChild(doc, createChild({ ...sub, status: statusFor(sub.type, sub.status, sub.label), parent: step.id }));
       }
     }
+    // Planned is where every task starts; anything else is a status change the timeline should show.
+    for (const node of Object.values(doc.nodes)) if (isTask(node) && node.status !== "planned") recordStatus(doc, node);
 
     await store.save(doc);
     if (collectsWorkspaceChanges(doc)) ensureWorkspaceWatcher(doc.id, doc.workspacePath);
@@ -278,7 +290,7 @@ const addNode = defineTool({
       });
       attachChild(doc, node);
       const summary = `Added ${node.type} node "${node.label}"`;
-      store.recordActivity(doc, summary, { nodeId: node.id });
+      store.recordActivity(doc, summary, { nodeId: node.id, ...(isTask(node) && input.status ? { status: node.status } : {}) });
       return { mindmapId: doc.id, summary, node: ref(node) };
     }),
 });
@@ -323,7 +335,7 @@ const updateNode = defineTool({
       doc.nodes[node.id] = node;
 
       const summary = `Updated node "${node.label}"${status ? ` → ${status}` : ""}${moved ? `, moved under "${moved.label}"` : ""}${removed ? `, removed ${removed} file touch(es)` : ""}`;
-      store.recordActivity(doc, summary, { nodeId: node.id });
+      store.recordActivity(doc, summary, { nodeId: node.id, ...(status && isTask(node) ? { status } : {}) });
       return { mindmapId: doc.id, summary, node: ref(node) };
     }),
 });
@@ -458,6 +470,7 @@ const mapArchitecture = defineTool({
       };
 
       const placed: [item: (typeof input.nodes)[number], id: NodeId][] = [];
+      const changed: MindmapNode[] = [];
       for (const item of input.nodes) {
         const existingId = resolve(item.key);
         const status = statusFor(item.type, item.status, item.label);
@@ -467,14 +480,17 @@ const mapArchitecture = defineTool({
           if (item.type !== node.type) node = retype(node, item.type);
           node.label = item.label;
           if (item.notes !== undefined) node.notes = item.notes;
+          const before = isTask(node) ? node.status : undefined;
           if (status && isTask(node)) node.status = status;
           upsertFileTouches(node, files);
           doc.nodes[node.id] = node;
+          if (isTask(node) && node.status !== before) changed.push(node);
           byKey.set(item.key, node.id);
           placed.push([item, node.id]);
         } else {
           const node = createChild({ ...item, status, files, parent: container.id });
           attachChild(doc, node);
+          if (isTask(node) && node.status !== "planned") changed.push(node);
           byKey.set(item.key, node.id);
           placed.push([item, node.id]);
         }
@@ -498,6 +514,7 @@ const mapArchitecture = defineTool({
 
       const summary = `Mapped HLD mental model: ${input.nodes.length} node(s), ${linkCount} flow link(s)`;
       store.recordActivity(doc, summary, { nodeId: container.id });
+      for (const node of changed) recordStatus(doc, node);
       const nodes = [...byKey].map(([key, id]) => ({ key, ...ref(getNode(doc, id)) }));
       return { mindmapId: doc.id, summary, containerId: container.id, nodes };
     }),
@@ -527,11 +544,11 @@ const updatePlanStatus = defineTool({
       node.status = input.status;
       if (input.notes !== undefined) node.notes = input.notes;
       node.updatedAt = now();
-      store.recordActivity(doc, `Task "${node.label}" marked ${input.status}`, { nodeId: node.id });
+      store.recordActivity(doc, `Task "${node.label}" marked ${input.status}`, { nodeId: node.id, status: input.status });
       if (next) {
         next.status = "in_progress";
         next.updatedAt = now();
-        store.recordActivity(doc, `Started task "${next.label}"`, { nodeId: next.id });
+        store.recordActivity(doc, `Started task "${next.label}"`, { nodeId: next.id, status: "in_progress" });
       }
       const summary = `Task "${node.label}" marked ${input.status}${next ? `; started "${next.label}"` : ""}`;
       return { mindmapId: doc.id, summary, node: ref(node), ...(next ? { next: ref(next) } : {}) };
@@ -576,7 +593,7 @@ const logFileTouch = defineTool({
       const what = `[${touch.action.toUpperCase()}] ${renamedFrom}${input.path}${input.lines ? `:${input.lines}` : ""}${tally ? ` (${tally})` : ""}`;
       const on = ` (on "${target.label}")`;
       store.recordActivity(doc, `${what}${input.summary ? ` — ${input.summary}` : ""}${on}`, { nodeId: target.id, file: input.path });
-      if (started) store.recordActivity(doc, `Started task "${target.label}"`, { nodeId: target.id });
+      if (started) store.recordActivity(doc, `Started task "${target.label}"`, { nodeId: target.id, status: "in_progress" });
 
       const stale = Object.values(doc.nodes).filter((n) => n.id !== target.id && isTask(n) && n.status === "in_progress");
       const hint =
@@ -695,7 +712,7 @@ const removeNode = defineTool({
       doc.links = doc.links.filter((l) => !removed.has(l.from) && !removed.has(l.to));
 
       const summary = `Removed node "${node.label}" (${removed.size} node(s))`;
-      store.recordActivity(doc, summary);
+      store.recordActivity(doc, summary, { removedIds: [...removed] });
       return { mindmapId: doc.id, summary };
     }),
 });

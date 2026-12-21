@@ -134,6 +134,10 @@ export const ActivityEntry = z.object({
   /** May refer to a node that has since been removed. */
   nodeId: NodeId.optional(),
   file: z.string().optional(),
+  /** The status the entry's task was set to, when the entry records a status change. */
+  status: z.enum(TASK_STATUSES).optional(),
+  /** The nodes a removal took off the map, the removed node and everything under it. */
+  removedIds: z.array(NodeId).optional(),
 });
 export type ActivityEntry = z.infer<typeof ActivityEntry>;
 
