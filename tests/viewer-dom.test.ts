@@ -598,8 +598,26 @@ describe("viewer page", () => {
       page.click('.node-group[data-node-id="mm_one_file"]');
       page.click(".file-path");
       page.press("body", "?");
+      // The browser closes the dialog on Escape itself; the simulated DOM doesn't, so this checks the
+      // page doesn't act on the Escape too.
+      expect(isOpen(page)).toBe(true);
       page.press("#shortcuts-close", "Escape");
       expect(page.document.querySelector(".node-group.file-highlighted")).not.toBeNull();
+    });
+
+    it("closes on a click on the backdrop, not on one on its own padding", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.press("body", "?");
+      const box = dialog(page);
+      if (!box) throw new Error("no dialog");
+      const rect = { left: 100, right: 300, top: 100, bottom: 300, x: 100, y: 100, width: 200, height: 200 };
+      Object.defineProperty(box, "getBoundingClientRect", { value: () => ({ ...rect, toJSON: () => rect }) });
+      const clickAt = (clientX: number, clientY: number) => box.dispatchEvent(new page.window.MouseEvent("click", { bubbles: true, clientX, clientY }));
+      clickAt(105, 105); // the dialog's padding
+      expect(isOpen(page)).toBe(true);
+      clickAt(20, 20); // the backdrop
+      expect(isOpen(page)).toBe(false);
     });
 
     it("lists every key the guide's Keyboard table does", async () => {
@@ -615,8 +633,22 @@ describe("viewer page", () => {
     });
 
     it("keeps the page's shortcuts off while the list is open", async () => {
-      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      const one = plan("mm_one");
+      const page = openViewer({ docs: [one, plan("mm_two")] });
       await page.settle();
+      // A card changed since it was seen, so n would have something to go to.
+      const later = Timestamp.parse(new Date(Date.parse(one.updatedAt) + 60_000).toISOString());
+      const changed: MindmapDocument = structuredClone(one);
+      const first = changed.nodes[NodeId.parse("mm_one_first")];
+      if (first) first.updatedAt = later;
+      changed.updatedAt = later;
+      page.server.docs[0] = changed;
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(changed) });
+      await page.settle();
+      const catchUp = () => page.document.querySelector("#catch-up-btn")?.textContent;
+      const selected = () => page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id");
+      expect(catchUp()).toBe("Catch up 1");
+      const before = selected();
       const hash = page.window.location.hash;
       const sidebarCollapsed = page.document.body.classList.contains("sidebar-collapsed");
       page.press("body", "?");
@@ -630,6 +662,8 @@ describe("viewer page", () => {
       expect(page.document.body.classList.contains("overview-open")).toBe(false);
       expect(page.document.body.classList.contains("sidebar-collapsed")).toBe(sidebarCollapsed);
       expect(page.window.location.hash).toBe(hash);
+      expect(selected()).toBe(before);
+      expect(catchUp()).toBe("Catch up 1");
     });
 
     it("leaves ? alone while you type", async () => {
