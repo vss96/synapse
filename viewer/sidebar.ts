@@ -2,9 +2,10 @@
 
 import { aggregateFiles, isAutoDetected, isFileEvent, touchChanges, type AggregatedFile } from "../src/model/file-stats.js";
 import { isChangeKind, isTask } from "../src/model/kinds.js";
-import type { CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
+import type { ActivityEntry, CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
+import { fileLogText } from "./activity-text.js";
 import { revealHighlighted, showNode } from "./canvas.js";
-import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, tallyChanges, tallyHtml, toneClass } from "./display.js";
+import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
 import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
@@ -143,6 +144,16 @@ function breadcrumbHtml(doc: MindmapDocument, node: MindmapNode): string {
   return `<nav class="breadcrumb" aria-label="Parent nodes">${crumbs.join(`<span aria-hidden="true">›</span>`)}</nav>`;
 }
 
+/** An entry's message: a file entry as in the Changes tab, a status change with its status's icon. */
+function activityMessageHtml(entry: ActivityEntry, node: MindmapNode | undefined): string {
+  const file = fileLogText(entry, node?.label);
+  if (file) {
+    const on = file.on === undefined ? "" : `<div class="activity-on">on ${escXml(file.on)}</div>`;
+    return `<div><span class="action-badge ${toneClass(file.action)}">${escXml(file.action)}</span> ${escXml(file.text)}</div>${on}`;
+  }
+  return `<div>${entry.status ? `${statusIconHtml(entry.status)} ` : ""}${escXml(entry.message)}</div>`;
+}
+
 /** The node's children, and what their whole branch adds up to. */
 function childrenHtml(doc: MindmapDocument, node: MindmapNode): string {
   const children = node.children.flatMap((id) => doc.nodes[id] ?? []);
@@ -152,7 +163,7 @@ function childrenHtml(doc: MindmapDocument, node: MindmapNode): string {
   const done = tasks.filter((n) => n.status === "completed").length;
   const progress = tasks.length ? ` · ${done}/${tasks.length} tasks done` : "";
   const rows = children.map((child) => {
-    const status = isTask(child) ? `<span class="status-tag ${toneClass(child.status)}">${escXml(child.status.replace("_", " "))}</span>` : `<span class="type-tag ${toneClass(child.type)}">${escXml(child.type.replace("_", " "))}</span>`;
+    const status = isTask(child) ? statusIconHtml(child.status) : `<span class="type-tag ${toneClass(child.type)}">${escXml(child.type.replace("_", " "))}</span>`;
     return `<button class="link-item child-item" data-jump-node="${escXml(child.id)}" data-focus="child:${escXml(child.id)}">${status} <span>${escXml(child.label)}</span></button>`;
   });
   return `
@@ -323,10 +334,10 @@ function activityHtml(doc: MindmapDocument): string {
       const heading = label === day && !divider ? "" : `<div class="section-title">${escXml(label)}</div>`;
       day = label;
       const time = new Date(entry.timestamp);
+      const node = entry.nodeId ? nodeById(doc, entry.nodeId) : undefined;
       const body = `
         <div class="activity-time" title="${escXml(time.toLocaleString())}">${escXml(time.toLocaleTimeString())}${isNew ? ` <span class="activity-new">new</span>` : ""}</div>
-        <div>${escXml(entry.message)}</div>`;
-      const node = entry.nodeId ? nodeById(doc, entry.nodeId) : undefined;
+        ${activityMessageHtml(entry, node)}`;
       const classes = `activity-item${isNew ? " unseen" : ""}`;
       return node
         ? `${divider}${heading}<button class="${classes} ${node.id === state.selectedNodeId ? "active" : ""}" data-jump-node="${escXml(node.id)}" data-focus="activity:${escXml(entry.timestamp)}:${escXml(node.id)}" title="Show “${escXml(node.label)}” on the map">${body}</button>`
