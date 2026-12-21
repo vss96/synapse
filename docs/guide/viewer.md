@@ -209,7 +209,7 @@ A relative path opens under the session's workspace. If the agent logged a relat
 
 ## Activity tab
 
-The Activity tab is a timeline of everything that happened in the session, newest first, under a heading for each day (**Today**, **Yesterday**, or the date): mindmap creation, plan status changes, HLD mappings, links, the files an agent logged with their change tallies, and git syncs. A file entry shows its action as a badge, like the Changes tab, with the card it was logged on below it. Hover over a time to see the full date.
+The Activity tab is a timeline of everything that happened in the session, newest first, under a heading for each day (**Today**, **Yesterday**, or the date): mindmap creation, plan status changes, HLD mappings, links, the files an agent logged with their change tallies, and git syncs. A file entry shows its action as a badge, like the Changes tab, with the card it was logged on below it. An entry that changed a task's status starts with that status's icon. Hover over a time to see the full date.
 
 Files that only the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picked up are left out at first, because there can be hundreds of them. Click **Auto-detected file changes (N)** to mix them in, and again to take them out. A session keeps 100 entries, and these are the first to go when it's full, so a busy workspace can't push out the history of what the agent did. The [Changes tab](#changes-tab) always lists every file.
 
