@@ -972,7 +972,9 @@
   .link-item:hover { background: var(--panel-2); border-color: var(--blue); }
   .link-item-line { display: block; }
   .link-item-notes { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .child-item { padding: 6px 10px; }
+  .child-item { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; }
+  .child-item > :first-child { flex-shrink: 0; }
+  .status-icon { font-weight: 700; color: color-mix(in srgb, var(--c) var(--tone-text), var(--text)); }
 
   /* Now / Next: the session's blocked, active and next tasks, at the top of the root's Inspector. */
   .now-next-item { border-left: 3px solid var(--c); padding: 7px 10px; }
@@ -1245,6 +1247,8 @@
     color: var(--muted);
     margin-bottom: 2px;
   }
+
+  .activity-on { margin-top: 2px; font-size: 11px; color: var(--muted); }
 
   /* ── Overview board: every session in lanes, in place of the map and the sidebar ── */
   .overview { display: none; }

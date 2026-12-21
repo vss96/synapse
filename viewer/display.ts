@@ -12,6 +12,13 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   blocked: "✖ Blocked",
 };
 
+/** Just the status's glyph, for lists where the word on every row would drown out the labels. */
+export function statusIconHtml(status: TaskStatus): string {
+  const [glyph = "", ...words] = STATUS_LABELS[status].split(" ");
+  const name = words.join(" ");
+  return `<span class="status-icon ${toneClass(status)}" role="img" aria-label="${name}" title="${name}">${glyph}</span>`;
+}
+
 export const TYPE_BADGES: Partial<Record<NodeType, string>> = {
   component: "📦 Component",
   data_flow: "⇄ Data Flow",
