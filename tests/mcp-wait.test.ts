@@ -1,5 +1,5 @@
 /**
- * wait_for_answer as a real MCP client sees it, over stdio against the built server: the answer comes back,
+ * wait_for_answer as a real MCP client sees it, over stdio against the server: the answer comes back,
  * a cancelled call keeps it for the next one, and a killed server takes its question with it.
  */
 
@@ -15,7 +15,7 @@ import { questionViews, sendAnswer } from "../src/questions.js";
 import * as store from "../src/store.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
-const SERVER = path.resolve(import.meta.dir, "..", "dist", "index.js");
+const SERVER = path.resolve(import.meta.dir, "..", "src", "index.ts");
 const STEP = NodeId.parse("step");
 const Result = z.object({ content: z.array(z.object({ text: z.string() })).min(1) });
 const Reply = z.object({ answered: z.boolean(), answer: z.string().optional(), summary: z.string() });
@@ -43,7 +43,7 @@ describe("wait_for_answer over stdio", () => {
     addChild(doc, { type: "task", label: "Step", status: "in_progress", id: "step" });
     await store.save(doc);
     const client = new Client({ name: "test-client", version: "1" });
-    const transport = new StdioClientTransport({ command: "node", args: [SERVER], env: { PATH: process.env.PATH ?? "", SYNAPSE_DATA_DIR: dir }, stderr: "ignore" });
+    const transport = new StdioClientTransport({ command: process.execPath, args: [SERVER], env: { PATH: process.env.PATH ?? "", SYNAPSE_DATA_DIR: dir }, stderr: "ignore" });
     await client.connect(transport);
     clients.push(client);
     const call = async (options: { timeout?: number; signal?: AbortSignal } = {}) => {
