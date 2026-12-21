@@ -1283,6 +1283,25 @@ describe("viewer page", () => {
       expect(focused()).toBe("card:mm_two");
     });
 
+    it("closes with Esc without clearing the open session's file highlight", async () => {
+      const { page, one, peek, key, focus } = await board("#mm_one");
+      const task = one.nodes[NodeId.parse("mm_one_first")];
+      task?.files.push({ path: "src/a.ts", action: "modify", changes: [], timestamp: now() });
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem(one, { activeTask: "First" }) });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      page.click(".file-item .file-path");
+      const highlighted = () => page.document.querySelectorAll(".node-group.file-highlighted").length;
+      expect(highlighted()).toBe(1);
+      page.press("body", "o");
+      await page.settle();
+      focus(card("mm_two"));
+      await key(" ");
+      await key("Escape");
+      expect(peek()?.hasAttribute("hidden")).toBe(true);
+      expect(highlighted()).toBe(1);
+    });
+
     it("opens the session with Enter or the button", async () => {
       const { page, peek, key } = await board();
       page.click('[data-peek="mm_two"]');

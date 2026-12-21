@@ -218,6 +218,7 @@ document.addEventListener(
     if (e.key === "Escape") {
       if (!peek || document.body.classList.contains("sessions-open")) return;
       e.preventDefault();
+      e.stopPropagation(); // Esc also clears a file highlight on the open session's map: not this time
       return close();
     }
     const card = target instanceof HTMLElement && target.classList.contains("agent-card") ? target : null;
