@@ -73,9 +73,10 @@ function setLegendOpen(open: boolean) {
 if (remembered(SIDEBAR_KEY) === "1") setSidebarOpen(false);
 sidebarToggle.onclick = toggleSidebar;
 
-// There's no room to leave the legend open beside a narrow canvas, so it starts closed there.
+// Up to laptop widths the legend would cover part of the map, so it starts closed there.
+const roomForLegend = matchMedia("(min-width: 1601px)");
 const legendSaved = remembered(LEGEND_KEY);
-setLegendOpen(legendSaved === null ? !narrowScreen.matches : legendSaved === "0");
+setLegendOpen(legendSaved === null ? roomForLegend.matches : legendSaved === "0");
 legendToggle.onclick = () => {
   const open = document.body.classList.contains("legend-closed");
   setLegendOpen(open);
