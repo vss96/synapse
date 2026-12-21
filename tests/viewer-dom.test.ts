@@ -624,6 +624,84 @@ describe("viewer page", () => {
     expect(height("mm_one_first")).toBe(height("mm_one_second") + 13);
   });
 
+  describe("command menu", () => {
+    type Page = ReturnType<typeof openViewer>;
+    const isOpen = (page: Page) => page.document.querySelector("#command-menu")?.hasAttribute("open");
+    const labels = (page: Page) => [...page.document.querySelectorAll(".command-label")].map((el) => el.textContent);
+    const key = (page: Page, selector: string, init: { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) =>
+      page.document.querySelector(selector)?.dispatchEvent(new page.window.KeyboardEvent("keydown", { bubbles: true, ...init }));
+    const type = (page: Page, text: string) => {
+      const input = page.document.querySelector("#command-input");
+      if (!(input instanceof page.window.HTMLInputElement)) throw new Error("No command box");
+      input.value = text;
+      input.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+    };
+
+    it("opens a session by part of its title, and closes", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), plan("mm_two")] });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      expect(isOpen(page)).toBe(true);
+      expect(labels(page)[0]).toBe("Session mm_two"); // the open session isn't somewhere to go
+      type(page, "two");
+      key(page, "#command-input", { key: "Enter" });
+      await page.settle();
+      expect(isOpen(page)).toBe(false);
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("runs an action picked with the arrows, wrapping around, and offers only what's possible", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      key(page, "body", { key: "k", ctrlKey: true });
+      expect(labels(page)).toContain("Fit the whole map");
+      expect(labels(page)).not.toContain("Catch up on the next changed card"); // nothing to catch up on
+      key(page, "#command-input", { key: "ArrowUp" });
+      expect(page.document.querySelector('.command[aria-selected="true"] .command-label')?.textContent).toBe(labels(page).at(-1) ?? "");
+      type(page, "overview");
+      key(page, "#command-input", { key: "Enter" });
+      expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      key(page, "body", { key: "k", metaKey: true });
+      expect(labels(page)).not.toContain("Fit the whole map");
+    });
+
+    it("stays shut over another dialog, and leaves Ctrl+K alone in a text box", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      key(page, "#map-search", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(false);
+      page.press("body", "?");
+      key(page, "body", { key: "k", metaKey: true });
+      expect(isOpen(page)).toBe(false);
+    });
+
+    it("escapes a session's title and leaves archived sessions out", async () => {
+      const [one, two, three] = [plan("mm_one"), plan("mm_two"), plan("mm_three")];
+      const items = [listItem(one), listItem(two, { title: "<img src=x>" }), listItem(three, { archivedAt: three.updatedAt })];
+      const page = openViewer({ docs: [one, two, three], items });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      expect(labels(page)).toContain("<img src=x>");
+      expect(page.document.querySelector("#command-list img")).toBeNull();
+      expect(labels(page)).not.toContain("Session mm_three");
+    });
+
+    it("fits the map with Shift+1 and zooms to the selected branch with Shift+2, but not while typing", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      page.click("#zoom-in");
+      const zoomed = page.transform();
+      key(page, "#map-search", { key: "!", code: "Digit1", shiftKey: true });
+      expect(page.transform()).toBe(zoomed);
+      key(page, "body", { key: "!", code: "Digit1", shiftKey: true });
+      const fitted = page.transform();
+      expect(fitted).not.toBe(zoomed);
+      page.click("#zoom-in");
+      key(page, "body", { key: '"', code: "Digit2", shiftKey: true });
+      expect(page.transform()).not.toBe(zoomed);
+    });
+  });
+
   describe("keyboard shortcuts", () => {
     const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
     const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");
