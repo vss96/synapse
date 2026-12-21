@@ -143,6 +143,15 @@ describe("viewer camera", () => {
       expect(onScreen(cam, card(1360, 3600))).toBe(true);
     });
 
+    it("opens a map with no active task on as much of it as is readable, with the root in view", () => {
+      const root = card(0, 1200);
+      const cam = pathCamera([{ x: 0, y: 0, w: 3000, h: 2400 }, root], view);
+      expect(cam.scale).toBe(READABLE_SCALE);
+      expect(onScreen(cam, root)).toBe(true);
+      // Beside the root, the first column of a map that grows to the right is in view too.
+      expect(onScreen(cam, card(340, 1200))).toBe(true);
+    });
+
     it("has a camera for an empty path", () => {
       expect(pathCamera([], view).scale).toBe(1);
     });
