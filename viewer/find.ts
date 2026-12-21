@@ -2,7 +2,7 @@
 
 import type { MindmapDocument } from "../src/model/schema.js";
 import { nodeBoxes, showNode } from "./canvas.js";
-import { byId } from "./dom.js";
+import { byId, shortcutBlocked } from "./dom.js";
 import { matchesQuery, matchingFile } from "./search.js";
 import { updateTabUI } from "./sidebar.js";
 import { nodeById, render, state } from "./state.js";
@@ -76,11 +76,10 @@ mapSearch.addEventListener("keydown", (e) => {
   }
 });
 
-// "/" focuses the find box, unless you're typing somewhere else.
+// "/" focuses the find box, unless you're typing somewhere else or a dialog is open.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-  const t = e.target;
-  if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable)) return;
+  if (shortcutBlocked(e)) return;
   e.preventDefault();
   mapSearch.focus();
   mapSearch.select();

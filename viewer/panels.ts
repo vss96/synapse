@@ -1,6 +1,6 @@
 /** The panels around the canvas: showing and hiding the session list, the sidebar and the legend. */
 
-import { byId } from "./dom.js";
+import { byId, isTyping } from "./dom.js";
 import { render, state } from "./state.js";
 
 const SESSIONS_KEY = "synapse.sessionsCollapsed";
@@ -83,8 +83,9 @@ legendToggle.onclick = () => {
 };
 
 document.addEventListener("keydown", (e) => {
-  const t = e.target;
-  const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
+  // Keys belong to an open dialog: Esc there closes the dialog, not the panels behind it.
+  if (document.querySelector("dialog[open]")) return;
+  const typing = isTyping(e.target);
   if (e.key === "]" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
     toggleSidebar();
   } else if (e.key === "Escape" && document.body.classList.contains("sessions-open")) {

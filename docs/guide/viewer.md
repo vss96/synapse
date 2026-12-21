@@ -141,8 +141,11 @@ Below 900 pixels wide, for example in a side pane next to your editor, the layou
 
 ## Keyboard
 
+Press <kbd>?</kbd>, or click **⌨ Keyboard shortcuts** in the legend, to see these keys in the viewer.
+
 | Key | Where | What it does |
 |---|---|---|
+| <kbd>?</kbd> | Anywhere | Show or hide the list of shortcuts |
 | <kbd>/</kbd> | Anywhere | Go to the find box |
 | <kbd>o</kbd> | Anywhere | Show or hide the overview of every session |
 | <kbd>n</kbd> | Anywhere | Go to the next card that changed since you last looked |
