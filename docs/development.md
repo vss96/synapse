@@ -71,6 +71,7 @@ viewer/
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
+  editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
   tsconfig.json    DOM type-check, starting from app.ts
 tests/             bun:test suites, including viewer-dom, which runs the built page in a simulated DOM
