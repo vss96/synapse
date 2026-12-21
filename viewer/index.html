@@ -1402,6 +1402,9 @@
 
   .agent-card .session-progress { margin-top: 8px; }
 
+  /* Read by screen readers, not drawn. */
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
   /* Peek: a card's button, and the panel it opens over the right of the board. */
   .agent-card-wrap { position: relative; }
   .agent-card-wrap .agent-title { padding-right: 24px; }
@@ -1893,6 +1896,8 @@
   </div>
   <div id="shortcuts-list"></div>
 </dialog>
+
+<div id="peek-status" class="sr-only" role="status"></div>
 
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 

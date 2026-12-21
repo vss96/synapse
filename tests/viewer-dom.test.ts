@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Window } from "happy-dom";
 import { z } from "zod";
-import { NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
+import { MindmapId, NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -1328,6 +1328,96 @@ describe("viewer page", () => {
       expect(peek()?.querySelector("[data-peek-open]")).toBeNull();
     });
 
+    /** Focus as a mouse or finger gives it: the pointer goes down, then the element takes focus. */
+    const pointAt = (page: ReturnType<typeof openViewer>, selector: string) => {
+      const el = page.document.querySelector(selector);
+      el?.dispatchEvent(new page.window.Event("pointerdown", { bubbles: true }));
+      if (el instanceof page.window.HTMLElement) el.focus();
+    };
+
+    it("leaves a click on another card to open it", async () => {
+      const { page, title } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      pointAt(page, card("mm_two"));
+      expect(title()).toBe("Session mm_one"); // moving the panel now would scroll the card from under the pointer
+      page.click(card("mm_two"));
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_two");
+    });
+
+    it("goes down to the card that took a deleted one's place", async () => {
+      const { page, title, key } = await board();
+      page.click('[data-peek="mm_one"]');
+      await page.settle();
+      page.emit({ type: "mindmap_deleted", id: "mm_one" });
+      await page.settle();
+      await key("ArrowDown");
+      expect(title()).toBe("Session mm_two");
+    });
+
+    it("stays with a session that changes lane or is archived", async () => {
+      const { page, one, peek, title, key, focus, focused } = await board();
+      focus(card("mm_one"));
+      await key(" ");
+      const later = (ms: number) => Timestamp.parse(new Date(Date.parse(one.updatedAt) + ms).toISOString());
+      page.emit({ type: "mindmap_updated", id: "mm_one", item: listItem({ ...one, updatedAt: later(1000) }, { blockedTasks: 1, blockedTask: "Get a key" }) });
+      await page.settle();
+      expect(page.document.querySelector(".lane-blocked")?.textContent).toContain("Session mm_one");
+      expect(focused()).toBe("card:mm_one");
+      expect(page.document.querySelector('[data-peek="mm_one"]')?.getAttribute("aria-expanded")).toBe("true");
+      await key("ArrowDown"); // from its new place, at the top of that lane
+      expect(title()).toBe("Session mm_three");
+      await key("ArrowUp");
+      await key("ArrowRight");
+      expect(title()).toBe("Session mm_two");
+
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(one, { id: MindmapId.parse("mm_two"), title: "Session mm_two", archivedAt: later(2000) }) });
+      await page.settle();
+      expect(page.document.querySelector(card("mm_two"))).toBeNull();
+      expect(title()).toBe("Session mm_two");
+      expect(peek()?.querySelector(".peek-meta")?.textContent).toContain("archived");
+      expect(peek()?.querySelector("[data-peek-open]")).not.toBeNull();
+    });
+
+    it("announces through one live region, only when there's something new to say", async () => {
+      const { page, one, two, peek, key, focus } = await board();
+      const status = () => page.document.querySelector("#peek-status");
+      expect(status()?.getAttribute("role")).toBe("status");
+      focus(card("mm_one"));
+      await key(" ");
+      expect(status()?.textContent).toBe("Peeking at “Session mm_one”. Press Tab to read it.");
+      const said = status()?.firstChild;
+      page.emit({ type: "mindmap_updated", id: "mm_two", item: listItem(two, { activeTask: "Second" }) });
+      await page.settle();
+      expect(status()?.firstChild).toBe(said ?? null);
+      expect(peek()?.querySelector("[role]")).toBeNull();
+
+      page.emit({ type: "mindmap_deleted", id: one.id });
+      await page.settle();
+      expect(status()?.textContent).toBe("This session was deleted.");
+      await key("Escape");
+      expect(status()?.textContent).toBe("");
+    });
+
+    it("can be tabbed into from the peeked card, and out to carry on along the board", async () => {
+      const { page, key, focus, focused } = await board();
+      const tab = async (shiftKey = false) => {
+        page.document.activeElement?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+        await page.settle();
+      };
+      focus(card("mm_one"));
+      await key(" ");
+      await tab();
+      expect(page.document.activeElement?.id).toBe("peek");
+      await tab(true);
+      expect(focused()).toBe("card:mm_one");
+      await tab();
+      focus("[data-peek-open]"); // the panel's last control
+      await tab();
+      expect(focused()).toBe("peek:mm_one");
+    });
+
     it("drops an answer that arrives after you moved on", async () => {
       const { page, peek, title, key, focus } = await board();
       page.server.hold("/api/mindmaps/mm_one");
@@ -1348,8 +1438,11 @@ describe("viewer page", () => {
       await page.settle();
       expect(peek()?.querySelector(".peek-message")?.textContent).toContain("Couldn't load this session");
       page.server.docs.push(two);
+      const retry = page.document.querySelector("[data-peek-retry]");
+      if (retry instanceof page.window.HTMLElement) retry.focus();
       page.click("[data-peek-retry]");
       await page.settle();
+      expect(page.document.activeElement?.id).toBe("peek");
       expect(peek()?.querySelector(".peek-message")).toBeNull();
       expect(peek()?.textContent).toContain("Now / Next");
     });

@@ -21,6 +21,7 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: [["Enter"]], where: "On a session title", what: "Open that session" },
   { keys: [["Space"]], where: "On an overview card", what: "Peek at its session, or close peek" },
   { keys: [["↑"], ["↓"], ["←"], ["→"]], where: "On an overview card", what: "Go to another card; peek follows" },
+  { keys: [["Tab"]], where: "On a peeked card", what: "Move into peek; Shift+Tab goes back" },
   { keys: [["Enter"]], where: "On an overview card", what: "Open that session" },
   { keys: [["←"], ["→"]], where: "On a card", what: "Go to its parent, or to its first child" },
   { keys: [["↑"], ["↓"]], where: "On a card", what: "Go to the previous or next sibling" },

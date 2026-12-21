@@ -22,11 +22,14 @@ export type ArrowKey = (typeof ARROW_KEYS)[number];
 
 /**
  * The card an arrow key leads to: up and down stay in the lane, left and right go to the next lane
- * that has any, as far down as it reaches. Undefined at an edge of the board.
+ * that has any, as far down as it reaches. Undefined at an edge of the board. With `gone`, the card
+ * at `from` has left the board, so whatever is in its row now is the next one down.
  */
-export function neighbourCard(lanes: BoardCards, from: CardPosition, key: ArrowKey): string | undefined {
-  if (key === "ArrowUp") return lanes[from.lane]?.[from.row - 1];
-  if (key === "ArrowDown") return lanes[from.lane]?.[from.row + 1];
+export function neighbourCard(lanes: BoardCards, from: CardPosition, key: ArrowKey, gone = false): string | undefined {
+  const cards = lanes[from.lane];
+  // The lane may have got shorter than the row the gone card was in.
+  if (key === "ArrowUp") return cards?.[Math.min(from.row, cards.length) - 1];
+  if (key === "ArrowDown") return cards?.[gone ? from.row : from.row + 1];
   const step = key === "ArrowLeft" ? -1 : 1;
   for (let lane = from.lane + step; lane >= 0 && lane < lanes.length; lane += step) {
     const cards = lanes[lane];

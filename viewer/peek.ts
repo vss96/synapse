@@ -18,6 +18,8 @@ import { timeAgo } from "./time.js";
 
 const board = byId("overview");
 const panel = byId("peek");
+/** Outside the panel, which is redrawn often and would be read out again each time. */
+const status = byId("peek-status");
 
 /** How many activity entries the panel lists. */
 const RECENT_ENTRIES = 5;
@@ -37,6 +39,23 @@ interface Peek {
 }
 
 let peek: Peek | null = null;
+
+/** The message last read out, and for which session. */
+let announced = "";
+
+function announce(key: string, message: string): void {
+  if (key === announced) return;
+  announced = key;
+  status.textContent = message;
+}
+
+/**
+ * Whether the last thing used was a mouse or finger. The panel follows focus from the keyboard only:
+ * following a press on a card would scroll it from under the pointer before the click landed.
+ */
+let pointing = false;
+document.addEventListener("pointerdown", () => (pointing = true), true);
+document.addEventListener("keydown", () => (pointing = false), true);
 
 const cardOf = (id: string) => board.querySelector<HTMLElement>(`.agent-card[data-session-id="${CSS.escape(id)}"]`);
 
@@ -75,6 +94,7 @@ function close({ refocus = true } = {}): void {
   panel.innerHTML = "";
   document.body.classList.remove("peek-open");
   markCard();
+  announce("", "");
   if (refocus && ours) cardOf(id)?.focus();
 }
 
@@ -124,15 +144,17 @@ function activityHtml(doc: MindmapDocument, nowMs: number): string {
     .join("");
 }
 
-function bodyHtml({ id, doc, error }: Peek, item: MindmapListItem | undefined): string {
-  if (!item) {
-    const unreadable = state.unreadableSessions.find((s) => s.id === id);
-    return `<div class="peek-message" role="alert">${unreadable ? `Can't read this session: ${escXml(unreadable.error)}` : "This session was deleted."}</div>`;
-  }
-  const failed = error
-    ? `<div class="peek-message" role="alert">Couldn't load this session: ${escXml(error)} <button class="secondary" data-peek-retry data-focus="peek-retry">Retry</button></div>`
-    : "";
-  if (!doc) return failed || `<div class="peek-empty" role="status">Loading…</div>`;
+/** What's wrong with the peeked session, if anything. */
+function problemOf({ id, error }: Peek, item: MindmapListItem | undefined): string | undefined {
+  if (item) return error ? `Couldn't load this session: ${error}` : undefined;
+  const unreadable = state.unreadableSessions.find((s) => s.id === id);
+  return unreadable ? `Can't read this session: ${unreadable.error}` : "This session was deleted.";
+}
+
+function bodyHtml({ doc }: Peek, item: MindmapListItem | undefined, problem: string | undefined): string {
+  if (!item) return `<div class="peek-message">${escXml(problem)}</div>`;
+  const failed = problem ? `<div class="peek-message">${escXml(problem)} <button class="secondary" data-peek-retry data-focus="peek-retry">Retry</button></div>` : "";
+  if (!doc) return failed || `<div class="peek-empty">Loading…</div>`;
   return `
     ${failed}
     <div class="section-title">Now / Next</div>
@@ -147,8 +169,10 @@ function draw(target: Peek): void {
   // The last title known, for a session that has just been deleted.
   const known = item ?? target.asked;
   const title = known?.title ?? target.id;
-  const meta = known ? [repoName(known), worktreeName(known), `changed ${timeAgo(known.updatedAt, nowMs)}`].filter(Boolean).join(" · ") : "";
+  const meta = known ? [repoName(known), worktreeName(known), `changed ${timeAgo(known.updatedAt, nowMs)}`, item?.archivedAt ? "archived" : ""].filter(Boolean).join(" · ") : "";
   panel.setAttribute("aria-label", `Peek at “${title}”`);
+  const problem = problemOf(target, item);
+  const focusWasInside = panel.contains(document.activeElement);
   setHtml(
     panel,
     `
@@ -158,8 +182,13 @@ function draw(target: Peek): void {
     </div>
     <div class="peek-meta">${escXml(meta)}</div>
     ${item ? `<button class="peek-open-session" data-peek-open data-focus="peek-open">Open session</button>` : ""}
-    ${bodyHtml(target, item)}`,
+    ${bodyHtml(target, item, problem)}`,
   );
+  // The focused button can be gone (Retry, or Open session once deleted): don't drop focus to the page.
+  if (focusWasInside && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+  const message = problem ?? `Peeking at “${title}”.`;
+  const hint = !problem && document.activeElement === cardOf(target.id) ? " Press Tab to read it." : "";
+  announce(`${target.id} ${message}`, message + hint);
 }
 
 /** Bring the panel up to date with the session list: run after every redraw of the board. */
@@ -192,7 +221,7 @@ board.addEventListener("click", (e) => {
 
 // Tabbing or arrowing to another card takes the panel with it.
 board.addEventListener("focusin", (e) => {
-  if (!peek || !(e.target instanceof HTMLElement) || !e.target.classList.contains("agent-card")) return;
+  if (!peek || pointing || !(e.target instanceof HTMLElement) || !e.target.classList.contains("agent-card")) return;
   const { sessionId } = e.target.dataset;
   if (sessionId !== undefined && sessionId !== peek.id) show(sessionId);
 });
@@ -204,17 +233,37 @@ panel.addEventListener("click", (e) => {
   if (e.target.closest("[data-peek-retry]") && peek) {
     peek.asked = undefined;
     peek.error = undefined;
+    panel.focus({ preventScroll: true }); // Retry is about to go
     renderPeek();
   }
 });
+
+/**
+ * The panel comes after the whole board in the page, so Tab goes into it from the peeked card:
+ * Shift+Tab goes back, and Tab past its end carries on along the board from that card's button.
+ */
+function tabAcross(e: KeyboardEvent): void {
+  if (!peek) return;
+  const card = cardOf(peek.id);
+  const controls = panel.querySelectorAll("button, a[href]");
+  let to: HTMLElement | null | undefined;
+  if (!e.shiftKey && e.target === card) to = panel;
+  else if (e.shiftKey && e.target === panel) to = card;
+  else if (!e.shiftKey && e.target === controls[controls.length - 1]) to = card?.parentElement?.querySelector<HTMLElement>("[data-peek]");
+  if (!to) return;
+  e.preventDefault();
+  to.focus();
+}
 
 // Capturing, so the session drawer is still open when Escape gets here, and can have it to itself.
 document.addEventListener(
   "keydown",
   (e) => {
-    if (!state.overview || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (!state.overview || e.metaKey || e.ctrlKey || e.altKey) return;
     const { target } = e;
     if (isTyping(target) || target instanceof HTMLSelectElement || document.querySelector("dialog[open]")) return;
+    if (e.key === "Tab") return tabAcross(e);
+    if (e.shiftKey) return;
     if (e.key === "Escape") {
       if (!peek || document.body.classList.contains("sessions-open")) return;
       e.preventDefault();
@@ -242,8 +291,9 @@ document.addEventListener(
       const arrow = ARROW_KEYS.find((key) => key === e.key);
       if (!arrow) return;
       const cards = boardCards();
-      const from = cardPosition(cards, card?.dataset.sessionId ?? peek?.id ?? "") ?? peek?.at;
-      const next = from && neighbourCard(cards, from, arrow);
+      const here = cardPosition(cards, card?.dataset.sessionId ?? peek?.id ?? "");
+      const from = here ?? peek?.at;
+      const next = from && neighbourCard(cards, from, arrow, !here);
       if (peek) e.preventDefault(); // at an edge too, so the board doesn't scroll away under the panel
       if (next === undefined) return;
       e.preventDefault();
