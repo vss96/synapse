@@ -31,7 +31,7 @@ Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every sessio
 
 Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
 
-Above the lanes, **Repository** shows one repository's sessions, and **Needs me** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Needs me (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
+Above the lanes, **Repository** shows one repository's sessions, and **Blocked or unseen** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Blocked or unseen (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
 
 The overview has its own link, `http://localhost:4040/#overview`, so you can keep it open in a window of its own while your agents work.
 
