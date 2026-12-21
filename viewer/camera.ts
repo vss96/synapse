@@ -126,3 +126,52 @@ export function revealCamera(cam: Camera, box: Box, view: Size, margin = 40): Ca
   if (scale === cam.scale && inView) return cam;
   return centerCamera(box.x + box.w / 2, box.y + box.h / 2, view, scale);
 }
+
+/** Cards keep this far from a panel floating over the canvas, and from the edges when moved clear of one. */
+const COVER_GAP = 8;
+
+/**
+ * `cam`, panned as little as possible so that none of `boxes` is under a panel floating over the
+ * canvas, without pushing any of them off it. `coversAt` gives the panels, in view pixels, for a
+ * camera: panning can bring one up or take it away. A card with no room to get clear stays where
+ * it is, and of several as many as possible are cleared.
+ */
+export function clearCovers(cam: Camera, boxes: readonly Box[], view: Size, coversAt: (cam: Camera) => readonly Box[]): Camera {
+  const onScreen = (b: Box, c: Camera): Box => ({ x: b.x * c.scale + c.tx, y: b.y * c.scale + c.ty, w: b.w * c.scale, h: b.h * c.scale });
+  const under = (b: Box, cover: Box) =>
+    b.x < cover.x + cover.w + COVER_GAP && b.x + b.w > cover.x - COVER_GAP && b.y < cover.y + cover.h + COVER_GAP && b.y + b.h > cover.y - COVER_GAP;
+  const covered = (c: Camera) => {
+    const covers = coversAt(c);
+    return boxes.filter((b) => covers.some((cover) => under(onScreen(b, c), cover)));
+  };
+  const hidden = covered(cam);
+  if (hidden.length === 0) return cam;
+
+  const shown = boxes.map((b) => onScreen(b, cam));
+  const left = Math.min(...shown.map((b) => b.x));
+  const top = Math.min(...shown.map((b) => b.y));
+  const all = { x: left, y: top, w: Math.max(...shown.map((b) => b.x + b.w)) - left, h: Math.max(...shown.map((b) => b.y + b.h)) - top };
+
+  // The moves worth trying: each one puts a hidden card (or all of them) just past one side of a panel.
+  const covers = coversAt(cam);
+  const moving = [...hidden.map((b) => onScreen(b, cam)), all];
+  const shifts = (start: "x" | "y", length: "w" | "h") => {
+    const inside = (d: number) => d === 0 || (all[start] + d >= COVER_GAP && all[start] + all[length] + d <= view[length] - COVER_GAP);
+    const past = covers.flatMap((cover) =>
+      moving.flatMap((b) => [cover[start] - COVER_GAP - (b[start] + b[length]), cover[start] + cover[length] + COVER_GAP - b[start]]),
+    );
+    return [...new Set([0, ...past])].filter(inside);
+  };
+
+  let best = { cam, hidden: hidden.length, distance: 0 };
+  const down = shifts("y", "h");
+  for (const dx of shifts("x", "w")) {
+    for (const dy of down) {
+      const next = { ...cam, tx: cam.tx + dx, ty: cam.ty + dy };
+      const count = covered(next).length;
+      const distance = Math.abs(dx) + Math.abs(dy);
+      if (count < best.hidden || (count === best.hidden && distance < best.distance)) best = { cam: next, hidden: count, distance };
+    }
+  }
+  return best.cam;
+}

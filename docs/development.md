@@ -54,8 +54,11 @@ viewer/
   peek.ts          The panel that shows where a session on the overview stands, without opening it
   notify.ts        Desktop notifications, behind the bell in the header
   find.ts          The find box
+  minimap.ts       The small drawing of the map at the top right of the canvas
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
+  viewed.ts        "Viewed" marks on changed files, and which have changed since (pure, unit-tested)
+  viewed-store.ts  Remembering those marks per session
   toast.ts         Short messages, with an optional Undo
   command-menu.ts  The command menu (⌘K)
   command-match.ts  Matching the command menu's entries (pure, unit-tested)
@@ -68,6 +71,7 @@ viewer/
   link-routing.ts  Flow link curves and label pills (pure, unit-tested)
   text-fit.ts      Fitting card text to a pixel width (pure, unit-tested)
   camera.ts        Pan/zoom math (pure, unit-tested)
+  minimap-geometry.ts  Where the minimap draws the map and the view (pure, unit-tested)
   search.ts        Matching cards for the find box (pure, unit-tested)
   session-filter.ts  What the session list shows (pure, unit-tested)
   session-groups.ts  Grouping the session list by repository (pure, unit-tested)

@@ -111,11 +111,22 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **Fold done** / **Unfold**: see above.
 - **Catch up** and **✓**: see [What changed since you last looked](#what-changed-since-you-last-looked).
 - **ⓘ**: show or hide the legend.
+- **▣ Minimap**: bring back the [minimap](#minimap). It's there only after you've hidden it.
 - **?**: show the [keyboard shortcuts](#keyboard).
 
 When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
+
+## Minimap
+
+When part of the map is out of view, a small drawing of it appears at the top right of the canvas, so you don't lose track of where you are. Each card is a rectangle in the color of its status or concept type, and a blue outline marks the part you're looking at.
+
+Jumping to a card, from the find box, the keyboard, the sidebar or **Catch up**, keeps it clear of the minimap: the canvas moves a little further if the card would be under it.
+
+Click in the minimap to move there, or drag to move around. The zoom stays as it is. It goes away once the whole map is in view, and a canvas too small for it, such as in a narrow window, never has one.
+
+Hover over it and click **×** to hide it. The viewer remembers this, and **▣ Minimap** then appears in the controls to bring it back. If the whole map is in view when you press it, a message says so, and the minimap appears once part of the map is out of view. It's an aid for the mouse: from the keyboard, the arrow keys move between cards and bring each one into view.
 
 ## What changed since you last looked
 
@@ -214,6 +225,12 @@ The **Changes** tab lists every file in the session:
 - **Changed Files**, newest first. Each file shows its action (`create`, `modify`, `rename`, `delete`), its change rows, and the nodes it was logged on ("via").
 - **Read for Context**: files the agent only read.
 
+To keep track of what you've reviewed, tick **Viewed** on a changed file. The file collapses to its header, and the title counts your progress, for example **Changed Files (28) · 5 viewed**. The count covers every changed file that the filters leave, auto-detected ones included. **Hide viewed** leaves only what's left to review. A file whose cards are highlighted on the map stays listed until you clear the highlight.
+
+If the file is changed again after you marked it, the mark clears and the file says **Changed since viewed**. Reading a file doesn't count as a change. **Sync Git** records every uncommitted file again, so it clears the marks on those files, even ones whose contents are the same.
+
+Your browser remembers the marks for each session, up to 5,000 marks altogether. Past that, the session you marked in longest ago loses its marks first. Marks on a file opened from disk last only until you open it again or reload the page. They have nothing to do with [what's changed since you last looked](#what-changed-since-you-last-looked).
+
 The files an agent logged come first. Files found only by the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) or a git sync are collapsed behind **Auto-detected files (N)**, and the tab label counts them separately, for example **Changes (6 +240)**. Lists show 50 files at a time with a button for more, and a list of 10 or more has a box to filter it by path.
 
 Filter chips at the top (**All**, **+ Added**, **~ Modified**, **✱ Fixed**, **⟲ Refactored**, **↦ Renamed**, **− Removed**, **✓ Tested**) narrow the list to one kind of change. The selected kind is also **highlighted on the canvas**, so you can see at a glance which tasks and components contain, for example, fixes. Click a file to highlight every node that touched it. Click it again to clear the highlight.
@@ -243,7 +260,7 @@ Entries logged since you [last looked](#what-changed-since-you-last-looked) are 
 ## Other buttons
 
 - **↻ Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
-- **📁 Open** loads a mindmap JSON file from disk to view it. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
+- **📁 Open** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
 
 The **Live** pill in the header changes to **Reconnecting…** if the viewer loses its connection to the viewer server.
 

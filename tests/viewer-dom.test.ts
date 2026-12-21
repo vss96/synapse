@@ -196,6 +196,24 @@ describe("viewer page", () => {
     expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_good");
   });
 
+  it("opens a mindmap file from an early version, whose file edits list no changes", async () => {
+    const page = openViewer({ docs: [plan("mm_one")] });
+    await page.settle();
+    const old = plan("mm_old");
+    const task = old.nodes[NodeId.parse("mm_old_first")];
+    Reflect.set(task ?? {}, "files", [{ path: "src/old.ts", action: "modify", timestamp: now() }]);
+    const input = page.document.querySelector("#file-upload");
+    const file = new page.window.File([JSON.stringify(old)], "old.json");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input?.dispatchEvent(new page.window.Event("change"));
+    await page.settle();
+    expect(page.document.querySelector("#session-name")?.textContent).toBe("Session mm_old");
+    page.click('.node-group[data-node-id="mm_old_first"]');
+    expect(page.document.querySelector("#sidebar-content .file-item")?.textContent).toContain("old.ts");
+    page.click('.sidebar-tab[data-tab="files"]');
+    expect(page.document.querySelector("#sidebar-content")?.textContent).toContain("old.ts");
+  });
+
   it("updates one row from a live event without reading the whole list again", async () => {
     const [one, two] = [plan("mm_one"), plan("mm_two")];
     const page = openViewer({ docs: [one, two] });
@@ -1175,6 +1193,271 @@ describe("viewer page", () => {
     expect(x("mm_one_api")).toBeLessThan(x("root"));
     expect(x("mm_one_phase")).toBeGreaterThan(x("root"));
     expect(page.window.localStorage.getItem("synapse.centered")).toBe("1");
+  });
+
+  describe("minimap", () => {
+    /** happy-dom does no layout: say how big the canvas is. */
+    function sized(page: ReturnType<typeof openViewer>, w: number, h: number) {
+      const svg = page.document.querySelector("#svg");
+      const canvas = page.document.querySelector("#viewport");
+      if (!svg || !canvas) throw new Error("no canvas");
+      Object.defineProperty(svg, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, width: w, height: h }), configurable: true });
+      Object.defineProperty(canvas, "clientWidth", { value: w, configurable: true });
+      Object.defineProperty(canvas, "clientHeight", { value: h, configurable: true });
+    }
+    const hidden = (page: ReturnType<typeof openViewer>, selector: string) => page.document.querySelector(selector)?.hasAttribute("hidden");
+    const zoomIn = (page: ReturnType<typeof openViewer>) => {
+      for (let i = 0; i < 8; i++) page.click("#zoom-in");
+    };
+    function pointer(page: ReturnType<typeof openViewer>, selector: string, type: string, x: number, y: number) {
+      const event = new page.window.PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+      page.document.querySelector(selector)?.dispatchEvent(event);
+    }
+
+    it("shows only while part of the map is out of view, and draws each card in its tone", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      expect(hidden(page, "#minimap")).toBe(true);
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(page.document.querySelectorAll(".minimap-card").length).toBe(4);
+      expect(page.document.querySelectorAll(".minimap-card.tone-in_progress").length).toBe(1);
+      page.click("#zoom-fit");
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+
+    it("moves the view where you click and drag, keeping the zoom", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      const scale = () => page.transform()?.match(/scale\(.*\)/)?.[0];
+      const zoomed = scale();
+      const cards = page.document.querySelector(".minimap-card");
+      pointer(page, "#minimap", "pointerdown", 0, 0);
+      const corner = page.transform();
+      expect(corner).toBe(`translate(600 400) ${zoomed}`);
+      pointer(page, "#minimap", "pointermove", 30, 20);
+      expect(page.transform()).not.toBe(corner);
+      expect(scale()).toBe(zoomed);
+      // Moving the camera leaves the drawn cards alone.
+      expect(page.document.querySelector(".minimap-card")).toBe(cards);
+
+      pointer(page, "#minimap", "pointerup", 30, 20);
+      const dropped = page.transform();
+      pointer(page, "#minimap", "pointermove", 90, 60);
+      expect(page.transform()).toBe(dropped);
+    });
+
+    it("can be hidden and brought back, and remembers it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      page.click("#minimap-close");
+      expect(hidden(page, "#minimap")).toBe(true);
+      expect(hidden(page, "#minimap-btn")).toBe(false);
+      expect(page.window.localStorage.getItem("synapse.minimapClosed")).toBe("1");
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap")).toBe(false);
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+    });
+
+    /** Where a card is drawn on screen. */
+    function onScreen(page: ReturnType<typeof openViewer>, id: string) {
+      const [tx = 0, ty = 0, scale = 1] = page.transform()?.match(/-?[\d.]+/g)?.map(Number) ?? [];
+      const rect = page.document.querySelector(`.node-group[data-node-id="${id}"] .node-rect`);
+      const at = (name: string) => Number(rect?.getAttribute(name));
+      return { x: at("x") * scale + tx, y: at("y") * scale + ty, w: at("width") * scale, h: at("height") * scale };
+    }
+    /** Drags the canvas. */
+    function pan(page: ReturnType<typeof openViewer>, dx: number, dy: number) {
+      const canvas = page.document.querySelector("#viewport");
+      if (canvas) Object.defineProperty(canvas, "setPointerCapture", { value: () => {}, configurable: true });
+      pointer(page, "#viewport", "pointerdown", 0, 0);
+      pointer(page, "#viewport", "pointermove", dx, dy);
+      pointer(page, "#viewport", "pointerup", dx, dy);
+    }
+
+    it("counts a card under it as hidden, and brings a found card clear of it", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 800, 600);
+      await page.settle();
+      page.click("#zoom-focus"); // full size, so the card is smaller than the canvas
+      page.type("#map-search", "Second");
+      // Park the card at the top right, well inside the margin that alone would leave it there.
+      const card = onScreen(page, "mm_one_second");
+      pan(page, 800 - 41 - (card.x + card.w), 44 - card.y);
+      expect(hidden(page, "#minimap")).toBe(false);
+      /** Whether the card is under the panel, by its size on screen. */
+      const covered = () => {
+        const at = onScreen(page, "mm_one_second");
+        const width = Number(page.document.querySelector("#minimap-svg")?.getAttribute("width")) + 2;
+        const height = Number(page.document.querySelector("#minimap-svg")?.getAttribute("height")) + 2;
+        return at.x + at.w > 800 - 12 - width && at.y < 12 + height;
+      };
+      expect(covered()).toBe(true);
+      page.type("#map-search", "Second");
+      expect(covered()).toBe(false);
+    });
+
+    it("says why pressing its button showed nothing, and keeps the keyboard on the controls", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#zoom-fit");
+      const button = page.document.querySelector("#minimap-btn");
+      if (!(button instanceof page.window.HTMLElement)) throw new Error("no button");
+      button.focus();
+      page.click("#minimap-btn");
+      expect(hidden(page, "#minimap-btn")).toBe(true);
+      expect(page.document.activeElement?.id).toBe("zoom-in");
+      expect(page.document.querySelector("#toasts")?.textContent).toContain("The minimap shows when part of the map is out of view");
+    });
+
+    it("says nothing when the button brings it up", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 1200, 800);
+      await page.settle();
+      zoomIn(page);
+      page.click("#minimap-close");
+      page.click("#minimap-btn");
+      expect(page.document.querySelector("#toasts")?.textContent).toBe("");
+    });
+
+    it("is left out of a small canvas", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      sized(page, 390, 500);
+      await page.settle();
+      zoomIn(page);
+      expect(hidden(page, "#minimap")).toBe(true);
+    });
+  });
+
+  describe("marking changed files as viewed", () => {
+    function reviewed(id = "mm_one") {
+      const doc = plan(id);
+      const task = addChild(doc, { type: "task", label: "Edit", id: `${id}_edit` });
+      for (const [i, file] of ["src/a.ts", "src/b.ts"].entries()) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:0${9 - i}.000Z`);
+        task.files.push({ path: file, action: "modify", changes: [{ kind: "fix", symbol: "go" }], timestamp });
+      }
+      return { doc, task };
+    }
+    const box = (file: string) => `input[data-viewed="${file}"]`;
+    async function openChanges(doc: MindmapDocument) {
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      const tick = (file: string) => {
+        const el = page.document.querySelector(box(file));
+        if (!(el instanceof page.window.HTMLInputElement)) throw new Error(`No checkbox for ${file}`);
+        el.focus();
+        el.click();
+      };
+      const rows = () => [...page.document.querySelectorAll(".file-item")].map((el) => el.getAttribute("data-file-path"));
+      const title = () => page.document.querySelector(".changed-head .section-title")?.textContent;
+      return { ...page, tick, rows, title };
+    }
+
+    it("collapses the file and counts it, without highlighting it", async () => {
+      const page = await openChanges(reviewed().doc);
+      expect(page.document.querySelector(box("src/a.ts"))?.getAttribute("aria-label")).toBe("Viewed src/a.ts");
+      page.tick("src/a.ts");
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.classList.contains("viewed")).toBe(true);
+      expect(row?.querySelector(".change-list")).toBeNull();
+      expect(row?.classList.contains("active-highlight")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/a.ts");
+
+      page.click(".viewed-mark");
+      expect(page.document.querySelector(".file-item.active-highlight")).toBeNull();
+    });
+
+    it("hides viewed files, moving focus on, and says when none are left", async () => {
+      const page = await openChanges(reviewed().doc);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      page.tick("src/b.ts");
+      expect(page.rows()).toEqual([]);
+      expect(page.document.querySelector("#file-list")?.textContent).toContain("All 2 changed files are viewed.");
+      expect(page.document.activeElement?.getAttribute("data-focus")).toBe("hide-viewed");
+    });
+
+    it("moves focus on to the file that takes the hidden one's place, past the first page", async () => {
+      const { doc, task } = reviewed();
+      task.files.length = 0;
+      for (let i = 10; i < 70; i++) {
+        const timestamp = Timestamp.parse(`2026-01-01T00:00:${89 - i < 60 ? String(89 - i).padStart(2, "0") : "59"}.000Z`);
+        task.files.push({ path: `src/f${i}.ts`, action: "modify", changes: [], timestamp });
+      }
+      const page = await openChanges(doc);
+      const shown = () => page.rows();
+      page.tick(`${shown()[0]}`);
+      page.click("[data-hide-viewed]");
+      const last = `${shown()[49]}`;
+      page.tick(last);
+      expect(shown()).not.toContain(last);
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe(`${shown()[49]}`);
+    });
+
+    it("keeps a highlighted file's row while its cards are highlighted, though it's viewed and hidden", async () => {
+      const page = await openChanges(reviewed().doc);
+      const row = '.file-item[data-file-path="src/a.ts"]';
+      page.click(row);
+      page.tick("src/a.ts");
+      page.click("[data-hide-viewed]");
+      expect(page.rows()).toEqual(["src/a.ts", "src/b.ts"]);
+      expect(page.document.querySelector(`${row}.viewed.active-highlight`)).not.toBeNull();
+
+      const button = page.document.querySelector('[data-focus="file:src/a.ts"]');
+      if (button instanceof page.window.HTMLButtonElement) button.focus();
+      page.click(row);
+      expect(page.rows()).toEqual(["src/b.ts"]);
+      expect(page.document.querySelector(".node-group.file-highlighted")).toBeNull();
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+    });
+
+    it("clears the mark when the file changes again, keeping focus through the live update", async () => {
+      const { doc, task } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      page.tick("src/b.ts");
+      const first = task.files[0];
+      if (first) first.timestamp = now();
+      doc.updatedAt = now();
+      page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc) });
+      await page.settle();
+      const row = page.document.querySelector('.file-item[data-file-path="src/a.ts"]');
+      expect(row?.textContent).toContain("Changed since viewed");
+      expect(row?.querySelector("input")?.hasAttribute("checked")).toBe(false);
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.document.activeElement?.getAttribute("data-viewed")).toBe("src/b.ts");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toContain("src/a.ts");
+    });
+
+    it("keeps the marks on a file from disk apart from the session's", async () => {
+      const { doc } = reviewed();
+      const page = await openChanges(doc);
+      page.tick("src/a.ts");
+      const saved = page.window.localStorage.getItem("synapse.viewed");
+      const input = page.document.querySelector("#file-upload");
+      if (!(input instanceof page.window.HTMLInputElement)) throw new Error("No file input");
+      Object.defineProperty(input, "files", { value: [new page.window.File([JSON.stringify(doc)], "copy.json")], configurable: true });
+      input.dispatchEvent(new page.window.Event("change"));
+      await page.settle();
+      page.click('.sidebar-tab[data-tab="files"]');
+      expect(page.document.querySelector(".file-item.viewed")).toBeNull();
+      page.tick("src/b.ts");
+      expect(page.title()).toBe("Changed Files (2) · 1 viewed · newest first");
+      expect(page.window.localStorage.getItem("synapse.viewed")).toBe(saved);
+    });
   });
 
   describe("overview board", () => {
