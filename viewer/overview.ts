@@ -4,6 +4,8 @@ import type { MindmapListItem } from "../src/model/schema.js";
 import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
+import { pins } from "./pin-store.js";
+import { PIN_MARK, pinnedFirst } from "./pins.js";
 import { groupSessions, repoName, worktreeName } from "./session-groups.js";
 import { sessionHash } from "./session-link.js";
 import { LIVE_WINDOW_MS, closeOverview, onSessionsChange, openOverview, selectSession } from "./sessions.js";
@@ -64,7 +66,7 @@ function cardHtml(s: MindmapListItem, nowMs: number) {
   const active = s.activeTask ? `<div class="agent-task tone-in_progress">◐ ${escXml(s.activeTask)}</div>` : "";
   return `
     <a class="agent-card ${unseen ? "unseen" : ""}" href="${escXml(sessionHash(s.id))}" data-session-id="${escXml(s.id)}" data-focus="card:${escXml(s.id)}" title="Open ${escXml(s.title)}">
-      <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}<span>${escXml(s.title)}</span></div>
+      <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${pins().includes(s.id) ? PIN_MARK : ""}<span>${escXml(s.title)}</span></div>
       <div class="agent-meta">${escXml([place, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(" · "))}</div>
       ${blocked}${active}
       <div class="session-progress">
@@ -87,7 +89,7 @@ export function renderOverview(): void {
   // A repository with no sessions left shows everything rather than an empty board.
   if (filter.repo !== null && !active.some((s) => repoKey(s) === filter.repo)) filter = { ...filter, repo: null };
   const shown = filterOverview(active, filter, seenOf);
-  const lanes = sessionsByLane(shown, nowMs);
+  const lanes = sessionsByLane(pinnedFirst(shown, pins()), nowMs);
   if (shown.length === 0) {
     setHtml(
       board,
