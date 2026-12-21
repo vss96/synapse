@@ -646,6 +646,38 @@ describe("workspace watcher", () => {
     assert.deepEqual(counts, plainCounts.map((n, i) => (i === 1 ? n + 1 : n)));
   }, 20000);
 
+  it("skips blank file names in git sync, which the data model refuses, and records the rest", async () => {
+    const { repoDir, git } = await makeRepo("sync-blank");
+    await writeFile(path.join(repoDir, "  "), "a file that will get a real name\n");
+    await writeFile(path.join(repoDir, "real.ts"), "a file that will get a blank name\n");
+    await git("add", ".");
+    await git("commit", "-qm", "add them");
+    await git("mv", "  ", "named.ts");
+    await git("mv", "real.ts", "\t");
+    await writeFile(path.join(repoDir, " "), "1\n");
+    await writeFile(path.join(repoDir, "\u2028"), "2\n");
+    await writeFile(path.join(repoDir, "ok.ts"), "4\n");
+
+    const id = await createMindmap({ title: "Blank", initialPlan: [{ label: "Edit", status: "in_progress" }] });
+    await callTool("sync_git_status", { mindmapId: id, workspacePath: repoDir });
+    // A rename to or from a blank name keeps its other half
+    assert.deepEqual(touched((await store.load(id))!), ["create:named.ts", "create:ok.ts", "delete:real.ts"]);
+    // From a subfolder the blank name has no "pkg/" in front of it
+    await writeFile(path.join(repoDir, "pkg", " "), "3\n");
+    assert.ok((await inspectGitChanges(path.join(repoDir, "pkg"))).every((c) => c.path.trim() !== ""));
+  }, 20000);
+
+  it("keeps recording a batch that has a blank file name in it", async () => {
+    const { repoDir } = await makeRepo("watch-blank");
+    const id = await createMindmap({ title: "Blank", workspacePath: repoDir, initialPlan: [{ label: "Edit", status: "in_progress" }] });
+    await settle();
+    await writeFile(path.join(repoDir, " "), "1\n");
+    await writeFile(path.join(repoDir, "\u2028"), "2\n");
+    await writeFile(path.join(repoDir, "ok.ts"), "3\n");
+
+    await eventually(id, (d) => assert.deepEqual(touched(d), ["create:ok.ts"]));
+  }, 20000);
+
   it("leaves worktrees inside the workspace to their own sessions, even when nothing ignores them", async () => {
     const { repoDir, git } = await makeRepo("nested");
     const id = await createMindmap({ title: "Nested", workspacePath: repoDir, initialPlan: [{ label: "Edit", status: "in_progress" }] });

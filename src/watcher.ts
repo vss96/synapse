@@ -58,6 +58,9 @@ export function shouldIgnorePath(relPath: string, tracked: boolean): boolean {
   return TEMP_FILE.test(relPath);
 }
 
+/** A name of only white space. The data model trims paths and refuses an empty one, so it can't be recorded. */
+const isBlank = (filePath: string): boolean => !filePath.trim();
+
 /** Run git in `cwd`, writing `input` to its stdin; "" when it fails (not a repo, no commits yet, nothing matched…). */
 async function git(cwd: string, args: string[], input?: string): Promise<string> {
   try {
@@ -199,12 +202,19 @@ export async function inspectGitChanges(workspacePath: string): Promise<EditTouc
     const diffStat = statsMap.get(filePath);
     const describe = (action: string) => (diffStat ? `Git ${action} (${diffStat})` : `Git ${action}`);
     const fromWorkspace = (p: string) => (prefix ? (path.posix.relative(prefix, p) || ".") + (p.endsWith("/") ? "/" : "") : p);
-    const common = { path: fromWorkspace(filePath), changes: [], timestamp, source: "git" as const };
-    if (code.includes("R") && previousPath) {
-      changes.push({ ...common, action: "rename", previousPath: fromWorkspace(previousPath), summary: describe("rename") });
+    const to = fromWorkspace(filePath);
+    const from = code.includes("R") && previousPath ? fromWorkspace(previousPath) : undefined;
+    const add = (action: "create" | "modify" | "delete", changed: string) => {
+      if (!isBlank(changed)) changes.push({ path: changed, action, changes: [], summary: describe(action), timestamp, source: "git" });
+    };
+    if (from === undefined) {
+      add(code.includes("?") || code.includes("A") ? "create" : code.includes("D") ? "delete" : "modify", to);
+    } else if (isBlank(from)) {
+      add("create", to); // a rename from or to a blank name keeps the half that can be recorded
+    } else if (isBlank(to)) {
+      add("delete", from);
     } else {
-      const action = code.includes("?") || code.includes("A") ? "create" : code.includes("D") ? "delete" : "modify";
-      changes.push({ ...common, action, summary: describe(action) });
+      changes.push({ path: to, action: "rename", previousPath: from, changes: [], summary: describe("rename"), timestamp, source: "git" });
     }
   }
 
@@ -423,7 +433,7 @@ export function ensureWorkspaceWatcher(mindmapId: MindmapId, workspacePath?: str
       if (!filename) return;
       const relPath = filename.replace(/\\/g, "/");
       refreshKept();
-      if (shouldIgnorePath(relPath, kept.has(relPath))) return; // a kept path only gets as far as flushBatch, which asks git
+      if (isBlank(relPath) || shouldIgnorePath(relPath, kept.has(relPath))) return; // a kept path only gets as far as flushBatch, which asks git
 
       if (pendingFiles.size === 0) batchStart = Date.now();
       pendingFiles.set(relPath, pendingFiles.get(relPath) === true || eventType === "rename");
