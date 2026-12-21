@@ -739,6 +739,139 @@ describe("viewer page", () => {
     });
   });
 
+  describe("answering a blocked task", () => {
+    function blockedPlan(id: string) {
+      const doc = plan(id);
+      const task = doc.nodes[NodeId.parse(`${id}_first`)];
+      if (task?.type !== "task") throw new Error("plan() has two tasks");
+      task.status = "blocked";
+      task.notes = "Which key?";
+      return { doc, task };
+    }
+
+    async function openTask(docs: MindmapDocument[]) {
+      const page = openViewer({ docs });
+      const copied: string[] = [];
+      Object.defineProperty(page.window.navigator, "clipboard", { value: { writeText: async (text: string) => void copied.push(text) }, configurable: true });
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      const box = () => {
+        const el = page.document.querySelector("#reply-text");
+        return el instanceof page.window.HTMLTextAreaElement ? el : null;
+      };
+      const type = (value: string) => {
+        const el = box();
+        if (!el) throw new Error("No answer box");
+        el.focus();
+        el.value = value;
+        el.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+      };
+      const button = () => page.document.querySelector("[data-copy-reply]");
+      /** A live update to the open session. */
+      const update = async (doc: MindmapDocument) => {
+        page.server.docs = page.server.docs.map((d) => (d.id === doc.id ? doc : d));
+        page.emit({ type: "mindmap_updated", id: doc.id, item: listItem(doc, { updatedAt: Timestamp.parse(new Date(Date.now() + 1000).toISOString()) }) });
+        await page.settle();
+      };
+      return { page, box, type, button, update, copied };
+    }
+
+    it("copies a message with the answer, once there is one", async () => {
+      const { page, type, button, copied } = await openTask([blockedPlan("mm_one").doc]);
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+      type("   ");
+      expect(button()?.hasAttribute("disabled")).toBe(true);
+      type("The staging one");
+      expect(button()?.hasAttribute("disabled")).toBe(false);
+      page.click("[data-copy-reply]");
+      await page.settle();
+      expect(copied[0]).toContain("> Which key?");
+      expect(copied[0]).toContain("The staging one");
+      expect(copied[0]).toContain('nodeId "mm_one_first" and status "in_progress"');
+      expect(page.document.querySelector(".toast")?.textContent).toContain("Copied your reply");
+    });
+
+    it("has no box on a task that isn't blocked", async () => {
+      const { page, box } = await openTask([blockedPlan("mm_one").doc]);
+      page.click('.node-group[data-node-id="mm_one_second"]');
+      expect(box()).toBeNull();
+    });
+
+    it("has no box in a file opened from disk, which no agent is waiting on", async () => {
+      const { page, box } = await openTask([blockedPlan("mm_one").doc]);
+      expect(box()).not.toBeNull();
+      const file = new page.window.File([JSON.stringify(blockedPlan("mm_disk").doc)], "disk.json");
+      const input = page.document.querySelector("#file-upload");
+      Object.defineProperty(input, "files", { value: [file], configurable: true });
+      input?.dispatchEvent(new page.window.Event("change"));
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_disk_first"]');
+      expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toContain("Which key?");
+      expect(box()).toBeNull();
+    });
+
+    it("keeps the text, focus and caret through a live update", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { page, box, type, update } = await openTask([doc]);
+      type("Line one\nLine two");
+      box()?.setSelectionRange(2, 4);
+      const before = box();
+      task.notes = "Which key, and for which region?";
+      await update(doc);
+      expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toContain("region");
+      expect(box()).not.toBe(before);
+      expect(box()?.value).toBe("Line one\nLine two");
+      expect(page.document.activeElement === box()).toBe(true);
+      expect([box()?.selectionStart, box()?.selectionEnd]).toEqual([2, 4]);
+    });
+
+    it("doesn't replace the box while an input method is composing in it", async () => {
+      const { doc, task } = blockedPlan("mm_one");
+      const { page, box, type, update } = await openTask([doc]);
+      type("に");
+      const before = box();
+      before?.dispatchEvent(new page.window.Event("compositionstart", { bubbles: true }));
+      task.notes = "Changed";
+      await update(doc);
+      expect(box()).toBe(before);
+      before?.dispatchEvent(new page.window.Event("compositionend", { bubbles: true }));
+      await page.settle();
+      expect(page.document.querySelector("#sidebar-content .notes-box")?.textContent).toBe("Changed");
+      expect(box()?.value).toBe("に");
+    });
+
+    it("keeps each task's and session's answer to itself", async () => {
+      // Both sessions use the same node ids, as copies of one plan would.
+      const { doc } = blockedPlan("mm_one");
+      const other = { ...structuredClone(doc), id: blockedPlan("mm_two").doc.id, title: "Session mm_two" };
+      const second = doc.nodes[NodeId.parse("mm_one_second")];
+      if (second?.type === "task") second.status = "blocked";
+      const { page, box, type } = await openTask([doc, other]);
+      type("For the first");
+      page.click('.node-group[data-node-id="mm_one_second"]');
+      expect(box()?.value).toBe("");
+      page.click('.session-item[data-session-id="mm_two"] .session-title-text');
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      expect(box()?.value).toBe("");
+      page.click('.session-item[data-session-id="mm_one"] .session-title-text');
+      await page.settle();
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      expect(box()?.value).toBe("For the first");
+    });
+
+    it("leaves keys typed in the box alone", async () => {
+      const { page, box, type } = await openTask([blockedPlan("mm_one").doc, plan("mm_two")]);
+      type("o");
+      for (const key of ["o", "n", "/", "?", "]"]) page.press("#reply-text", key);
+      box()?.dispatchEvent(new page.window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true }));
+      await page.settle();
+      expect(page.window.location.hash).toBe("#mm_one");
+      expect(page.document.querySelector("#shortcuts")?.hasAttribute("open")).toBe(false);
+      expect(page.document.activeElement === box()).toBe(true);
+    });
+  });
+
   describe("keyboard shortcuts", () => {
     const dialog = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#shortcuts");
     const isOpen = (page: ReturnType<typeof openViewer>) => dialog(page)?.hasAttribute("open");

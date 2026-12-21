@@ -191,11 +191,18 @@ Click a node to inspect it. The Inspector shows:
 - The node's parents, as links up to the root.
 - The label, type, status, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
 - **Agent Thinking / Notes**: the node's `notes`.
+- **Your answer**, on a blocked task only. See [Answering a blocked agent](#answering-a-blocked-agent).
 - **Child Nodes**: the nodes directly below it, with an icon for each task's status (**○** planned, **◐** in progress, **✔** completed, **✖** blocked), plus the progress and changes of the whole branch. Click one to jump to it.
 - **Concept & Data Flow Links**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
 - **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
 
 Selecting another node clears a file highlight.
+
+### Answering a blocked agent
+
+The viewer can't send messages to an agent, but it writes one for you. Click the blocked task, type under **Your answer**, click **Copy reply**, and paste the message to the agent. It names the session and its mindmap ID, the task and its node ID, quotes the task's notes, gives your answer, and asks the agent to set the task back to **in progress** with [`update_plan_status`](../reference/tools) and carry on.
+
+What you type is kept for that task while the page is open, through live updates and while you look at other cards and sessions. It isn't saved, so reloading the page clears it. The task stays blocked until the agent changes it. A file opened from disk has no answer box. Keyboard shortcuts, including <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd>, are off while you type there.
 
 ## Changes tab
 

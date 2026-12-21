@@ -10,6 +10,7 @@ import { byId, errorMessage, escXml, setHtml, truncate } from "./dom.js";
 import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
+import { canReply, replyDraft, replyMessage, setReplyDraft } from "./reply.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
@@ -213,6 +214,18 @@ function nowNextHtml(doc: MindmapDocument): string {
   return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
 }
 
+/** Where you answer a blocked task's question, to copy the answer to the agent. */
+function replyHtml(doc: MindmapDocument, task: TaskNode): string {
+  const draft = replyDraft(doc.id, task.id);
+  const key = escXml(`${doc.id} ${task.id}`);
+  // The parser drops a line break right after <textarea>, so a draft that starts with one needs another.
+  const lead = draft.startsWith("\n") ? "\n" : "";
+  return `
+    <label class="section-title reply-label" for="reply-text">Your answer</label>
+    <textarea id="reply-text" class="reply-text" data-reply="${escXml(task.id)}" data-mindmap="${escXml(doc.id)}" data-focus="reply:${key}" rows="3" placeholder="Answer what it's waiting on…">${lead}${escXml(draft)}</textarea>
+    <button class="secondary" data-copy-reply="${escXml(task.id)}" data-focus="copy-reply:${key}" title="Copy a message with your answer, to paste to the agent" ${canReply(draft) ? "" : "disabled"}>Copy reply</button>`;
+}
+
 function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
   const findHit = matchingFile(node, state.mapQuery);
   const rows = node.files.map((f): FileRow => ({ path: f.path, autoDetected: isAutoDetected(f), html: () => fileItemHtml(f, { findHit: f.path === findHit }) }));
@@ -241,6 +254,11 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
         ? `<div class="section-title">Agent Thinking / Notes</div>
            <div class="notes-box">${escXml(node.notes)}</div>`
         : ""
+    }
+
+    ${
+      // Not for a file opened from disk: no agent here is waiting on it, and its IDs were never checked.
+      isTask(node) && node.status === "blocked" && state.localFile === null ? replyHtml(doc, node) : ""
     }
 
     ${childrenHtml(doc, node)}
@@ -369,8 +387,14 @@ function updateActivityTab() {
   activityTab.classList.toggle("has-new", shown > 0);
 }
 
+/** The answer box while an input method is composing in it: replacing the box would break that off. */
+let composing: HTMLTextAreaElement | null = null;
+
 export function renderSidebar(doc: MindmapDocument | null): void {
   updateActivityTab();
+  // Drawn when the composition ends. Only a redraw of the same task waits: another view is drawn at once.
+  const sameBox = composing?.dataset.mindmap === doc?.id && composing?.dataset.reply === state.selectedNodeId && state.activeTab === "inspector";
+  if (composing && composing === document.activeElement && sameBox) return;
   if (!doc) {
     content.innerHTML = `<div style="color:var(--muted);font-size:13px;">Load or create a mindmap to inspect plan tasks, HLD concepts, and touched code.</div>`;
     return;
@@ -390,13 +414,21 @@ function updateFileList(doc: MindmapDocument) {
   if (next) content.querySelector("#file-list")?.replaceWith(next);
 }
 
-async function copyId(id: string) {
+async function copyText(text: string, what: string, done: string) {
   try {
-    await navigator.clipboard.writeText(id);
-    toast(`Copied ${id}`);
+    await navigator.clipboard.writeText(text);
+    toast(done);
   } catch (err) {
-    toast(`Could not copy the ID: ${errorMessage(err)}`, { error: true });
+    toast(`Could not copy the ${what}: ${errorMessage(err)}`, { error: true });
   }
+}
+
+/** The message is built on the click, from the task as it is now. */
+function copyReply(id: string) {
+  const doc = state.currentDoc;
+  const node = doc && nodeById(doc, id);
+  if (!doc || !node || !isTask(node)) return;
+  void copyText(replyMessage(doc, node, replyDraft(doc.id, node.id)), "reply", "Copied your reply. Paste it to the agent.");
 }
 
 content.addEventListener("click", (e) => {
@@ -408,14 +440,16 @@ content.addEventListener("click", (e) => {
   }
   // The editor opens the file; the card shouldn't also highlight it.
   if (e.target.closest(".open-file, .editor-picker")) return;
-  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
+  const el = e.target.closest<HTMLElement>("[data-jump-node], [data-copy], [data-copy-reply], [data-kind], [data-toggle-auto], [data-toggle-file-events], [data-show-more], .file-item");
   if (!el) return;
   if (el.dataset.jumpNode !== undefined) {
     showNode(el.dataset.jumpNode);
     // The row a keyboard user was on may be gone now; don't drop them back at the top of the page.
     if (e.detail === 0 && !content.contains(document.activeElement)) content.focus({ preventScroll: true });
   } else if (el.dataset.copy !== undefined) {
-    void copyId(el.dataset.copy);
+    void copyText(el.dataset.copy, "ID", `Copied ${el.dataset.copy}`);
+  } else if (el.dataset.copyReply !== undefined) {
+    copyReply(el.dataset.copyReply);
   } else if (el.dataset.kind !== undefined) {
     const kind = el.dataset.kind;
     state.changeKindFilter = isChangeKind(kind) ? kind : null;
@@ -456,6 +490,27 @@ content.addEventListener("change", (e) => {
     // Storage blocked or full: the choice lasts until the page is closed.
   }
   renderSidebar(state.currentDoc);
+});
+
+/** Keeps what's typed in the answer box, and offers to copy it once there's something to say. */
+content.addEventListener("input", (e) => {
+  if (!(e.target instanceof HTMLTextAreaElement)) return;
+  // The box names its own session, which may not be the one being loaded by now.
+  const { mindmap, reply } = e.target.dataset;
+  if (mindmap === undefined || reply === undefined) return;
+  setReplyDraft(mindmap, reply, e.target.value);
+  const button = content.querySelector("[data-copy-reply]");
+  if (button) button.toggleAttribute("disabled", !canReply(e.target.value));
+});
+
+content.addEventListener("compositionstart", (e) => {
+  if (e.target instanceof HTMLTextAreaElement) composing = e.target;
+});
+content.addEventListener("compositionend", (e) => {
+  if (!composing || e.target !== composing) return;
+  composing = null;
+  // Once the finished text is in, and the click that may have ended the composition has landed.
+  setTimeout(() => renderSidebar(state.currentDoc));
 });
 
 content.addEventListener("input", onFileFilter);

@@ -581,8 +581,9 @@ sessionSearch.addEventListener("input", () => {
 
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-  // Unlike the letter shortcuts this one works while typing (in the session search, say), but not behind a dialog.
-  if (document.querySelector("dialog[open]")) return;
+  // Unlike the letter shortcuts this one works while typing (in the session search, say), but not behind a dialog,
+  // nor in a box of several lines, where ⌥↑ and ⌥↓ move the caret.
+  if (document.querySelector("dialog[open]") || e.target instanceof HTMLTextAreaElement) return;
   // Follow the list as shown: grouped, and skipping collapsed groups.
   const visible = [...document.querySelectorAll<HTMLElement>("#session-list .session-item")].map((el) => el.dataset.sessionId);
   if (visible.length === 0) return;

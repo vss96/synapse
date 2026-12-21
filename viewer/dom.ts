@@ -61,12 +61,17 @@ export function escXml(s: unknown): string {
 export function setHtml(el: Element, html: string): void {
   const active = document.activeElement;
   const key = active && el.contains(active) ? active.getAttribute("data-focus") : null;
-  const caret = active instanceof HTMLInputElement ? [active.selectionStart, active.selectionEnd] : null;
+  const field = active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
+  const caret = field ? [field.selectionStart, field.selectionEnd] : null;
+  const fieldScroll = field?.scrollTop ?? 0;
   const { scrollTop } = el;
   el.innerHTML = html;
   el.scrollTop = scrollTop;
   if (key === null) return;
   const next = el.querySelector(`[data-focus="${CSS.escape(key)}"]`);
   if (next instanceof HTMLElement || next instanceof SVGElement) next.focus({ preventScroll: true });
-  if (next instanceof HTMLInputElement && caret) next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+  if ((next instanceof HTMLInputElement || next instanceof HTMLTextAreaElement) && caret) {
+    next.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+    next.scrollTop = fieldScroll;
+  }
 }

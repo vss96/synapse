@@ -75,6 +75,7 @@ viewer/
   seen-store.ts    Remembering what you've seen of each session in the browser
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
+  reply.ts         The message that answers a blocked task, and the answers being written (pure, unit-tested)
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
