@@ -42,9 +42,13 @@ export function toggleShortcuts(): void {
 
 byId("shortcuts-btn").addEventListener("click", toggleShortcuts);
 byId("shortcuts-close").addEventListener("click", () => dialog.close());
-// A click on the backdrop lands on the dialog itself, outside its content.
+// A click on the backdrop lands on the dialog itself, and so does one on its padding: only one
+// outside the dialog's box is on the backdrop.
 dialog.addEventListener("click", (e) => {
-  if (e.target === dialog) dialog.close();
+  if (e.target !== dialog) return;
+  const box = dialog.getBoundingClientRect();
+  const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+  if (!inside) dialog.close();
 });
 
 document.addEventListener("keydown", (e) => {
