@@ -665,9 +665,20 @@ describe("viewer page", () => {
       expect(labels(page)).not.toContain("Fit the whole map");
     });
 
-    it("stays shut over another dialog, and leaves Ctrl+K alone in a text box", async () => {
+    it("stays shut over another dialog, and leaves Ctrl+K alone in a text box on macOS only", async () => {
       const page = openViewer({ docs: [plan("mm_one")] });
       await page.settle();
+      const on = (platform: string) => Object.defineProperty(page.window.navigator, "platform", { value: platform, configurable: true });
+      on("Win32");
+      key(page, "#map-search", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(true);
+      key(page, "#command-input", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(false);
+      on("MacIntel");
+      key(page, "body", { key: "k", metaKey: true });
+      key(page, "#command-input", { key: "k", ctrlKey: true });
+      expect(isOpen(page)).toBe(true);
+      key(page, "#command-input", { key: "k", metaKey: true });
       key(page, "#map-search", { key: "k", ctrlKey: true });
       expect(isOpen(page)).toBe(false);
       page.press("body", "?");
@@ -699,6 +710,32 @@ describe("viewer page", () => {
       page.click("#zoom-in");
       key(page, "body", { key: '"', code: "Digit2", shiftKey: true });
       expect(page.transform()).not.toBe(zoomed);
+    });
+
+    it("keeps focus in the box when something else in the menu is clicked", async () => {
+      const page = openViewer({ docs: [plan("mm_one")] });
+      await page.settle();
+      key(page, "body", { key: "k", metaKey: true });
+      type(page, "zzzz");
+      const press = (selector: string) => {
+        const e = new page.window.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        page.document.querySelector(selector)?.dispatchEvent(e);
+        return e.defaultPrevented; // the browser moves focus unless the page prevents it
+      };
+      expect(press(".command-none")).toBe(true);
+      expect(press("#command-input")).toBe(false);
+    });
+
+    it("brings the selected card back before zooming to it with Shift+2", async () => {
+      const doc = plan("mm_one");
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      const card = () => page.document.querySelector('.node-group[data-node-id="mm_one_first"]');
+      page.click('.node-group[data-node-id="mm_one_first"]');
+      page.click('#view-switcher [data-mode="hld"]');
+      expect(card()).toBeNull();
+      key(page, "body", { key: "@", code: "Digit2", shiftKey: true });
+      expect(card()).not.toBeNull();
     });
   });
 

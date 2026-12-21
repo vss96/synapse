@@ -12,7 +12,7 @@ interface Shortcut {
 /** Every key the viewer answers to. Keep it in step with the Keyboard table in docs/guide/viewer.md. */
 export const SHORTCUTS: Shortcut[] = [
   { keys: [["?"]], where: "Anywhere", what: "Show or hide these shortcuts" },
-  { keys: [["⌘", "K"]], where: "Anywhere", what: "Open the command menu, to go to a session or do anything the buttons do" },
+  { keys: [["⌘", "K"], ["Ctrl", "K"]], where: "Anywhere", what: "Open the command menu, to go to a session or run an action" },
   { keys: [["/"]], where: "Anywhere", what: "Go to the find box" },
   { keys: [["o"]], where: "Anywhere", what: "Show or hide the overview of every session" },
   { keys: [["n"]], where: "Anywhere", what: "Go to the next card that changed since you last looked" },

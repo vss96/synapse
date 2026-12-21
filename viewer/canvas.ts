@@ -142,12 +142,17 @@ export function revealHighlighted(): void {
   if (state.currentDoc) revealNodes(Object.values(state.currentDoc.nodes).filter(isHighlighted).map((n) => n.id));
 }
 
-/** Show the selected card and the branch under it: all of it if it's readable that way, else as much as is, with the card in view. */
+/**
+ * Show the selected card and the branch under it: all of it if it's readable that way, else as much as
+ * is, with the card in view. A card hidden by a fold or by this view is brought back first.
+ */
 export function zoomToSelection(): void {
   const doc = state.currentDoc;
   const node = doc && nodeById(doc, state.selectedNodeId);
-  const card = node && nodeBoxes.get(node.id);
-  if (!doc || !node || !card) return;
+  if (!doc || !node) return;
+  if (!nodeBoxes.has(node.id)) showNode(node.id);
+  const card = nodeBoxes.get(node.id);
+  if (!card) return;
   camera = pathCamera([...subtree(doc, node).flatMap((n) => nodeBoxes.get(n.id) ?? []), card], viewSize());
   applyTransform();
 }

@@ -108,7 +108,8 @@ input.addEventListener("input", () => {
 });
 
 input.addEventListener("keydown", (e) => {
-  if (e.isComposing) return;
+  // An input method's own keys, such as Enter to accept a word. Safari sends that Enter after composing ends, as 229.
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     if (shown.length === 0) return;
@@ -117,7 +118,14 @@ input.addEventListener("keydown", (e) => {
   } else if (e.key === "Enter") {
     e.preventDefault();
     run(shown[active]);
+  } else if (e.key === "Tab") {
+    e.preventDefault(); // the box is the menu's only control
   }
+});
+
+// Focus stays in the box, or a click between the rows would leave the arrows and Enter dead.
+dialog.addEventListener("mousedown", (e) => {
+  if (e.target !== input) e.preventDefault();
 });
 
 dialog.addEventListener("click", (e) => {
@@ -127,10 +135,12 @@ dialog.addEventListener("click", (e) => {
   if (row) run(shown[Number(row.dataset.index)]);
 });
 
+/** On macOS, Ctrl+K in a text box deletes to the end of the line. Elsewhere it's free, and Ctrl+K is this menu's only key. */
+const deletesLine = (e: KeyboardEvent) => !e.metaKey && isTyping(e.target) && /Mac|iPhone|iPad/.test(navigator.platform);
+
 document.addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-  // Another dialog is open, or Ctrl+K is deleting to the end of the line, as macOS text boxes do.
-  if (!dialog.open && (document.querySelector("dialog[open]") || (!e.metaKey && isTyping(e.target)))) return;
+  if (deletesLine(e) || (!dialog.open && document.querySelector("dialog[open]"))) return;
   e.preventDefault();
   toggleMenu();
 });
