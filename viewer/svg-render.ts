@@ -43,14 +43,28 @@ const fileWidth = measurer("10px ui-monospace, SFMono-Regular, Menlo, monospace"
 
 const titleLines = (title: string) => wrapLines(title, TEXT_W, MAX_TITLE_LINES, titleWidth);
 
+const NOTE_LINE_H = 13;
+const MAX_BLOCKED_NOTE_LINES = 2;
+
+/**
+ * The notes row: one line of any card's notes, or, on a blocked task, up to two lines in red, because
+ * that's usually what the agent is waiting on you for.
+ */
+function noteRow(node: MindmapNode): { lines: string[]; blocked: boolean } {
+  const notes = node.notes?.replace(/\s+/g, " ").trim();
+  if (!notes) return { lines: [], blocked: false };
+  if (isTask(node) && node.status === "blocked") return { lines: wrapLines(`⚠ ${notes}`, TEXT_W, MAX_BLOCKED_NOTE_LINES, metaWidth), blocked: true };
+  return { lines: [`💬 ${fitLine(notes, TEXT_W - 18, metaWidth)}`], blocked: false };
+}
+
 // ── Card size (layout.ts places the cards; renderMap() draws these rows) ──
 function getNodeSize(node: MindmapNode) {
   const fileCount = node.files.length;
-  const hasNotes = Boolean(node.notes);
+  const noteLines = noteRow(node).lines.length;
   const hasStatusOrType = node.type !== "root" && (isTask(node) || Boolean(TYPE_BADGES[node.type]));
   let h = 44 + (titleLines(`${STEP_PREFIX}${node.label}`).length - 1) * TITLE_LINE_H;
   if (hasStatusOrType) h += 16;
-  if (hasNotes) h += 16;
+  if (noteLines > 0) h += 16 + (noteLines - 1) * NOTE_LINE_H;
   if (nodeChanges(node).length > 0) h += 16;
   if (fileCount > 0) h += Math.min(fileCount, 2) * 20 + 6;
   return { w: CARD_W, h };
@@ -211,10 +225,11 @@ export function renderMap(doc: MindmapDocument | null): void {
     }
 
     // Notes preview row
-    if (node.notes) {
-      cursorY += 15;
-      innerContent += `<text class="node-meta-text" x="${px + 12}" y="${cursorY}">💬 ${escXml(fitLine(node.notes, TEXT_W - 18, metaWidth))}</text>`;
-    }
+    const note = noteRow(node);
+    note.lines.forEach((line, i) => {
+      cursorY += i === 0 ? 15 : NOTE_LINE_H;
+      innerContent += `<text class="node-meta-text${note.blocked ? " node-blocked-note" : ""}" x="${px + 12}" y="${cursorY}">${escXml(line)}</text>`;
+    });
 
     // Change tally for everything this node touched (e.g. "+2 ✱1 ✓3")
     const allNodeChanges = nodeChanges(node);

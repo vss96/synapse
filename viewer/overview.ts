@@ -3,7 +3,7 @@
 import type { MindmapListItem } from "../src/model/schema.js";
 import { ALL_SESSIONS, LANES, LANE_LABELS, filterOverview, parseOverviewFilter, repoKey, sessionsByLane, type OverviewFilter } from "./agent-lanes.js";
 import { fileCountText } from "./display.js";
-import { byId, escXml, setHtml } from "./dom.js";
+import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
 import { groupSessions, repoName, worktreeName } from "./session-groups.js";
 import { sessionHash } from "./session-link.js";
 import { LIVE_WINDOW_MS, closeOverview, onSessionsChange, openOverview, selectSession } from "./sessions.js";
@@ -130,7 +130,5 @@ const toggleOverview = () => (state.overview ? void closeOverview() : openOvervi
 overviewBtn.addEventListener("click", toggleOverview);
 
 document.addEventListener("keydown", (e) => {
-  const t = e.target;
-  const typing = t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable);
-  if (e.key === "o" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) toggleOverview();
+  if (e.key === "o" && !shortcutBlocked(e) && !e.metaKey && !e.ctrlKey && !e.altKey) toggleOverview();
 });
