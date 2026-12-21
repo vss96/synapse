@@ -74,6 +74,7 @@ viewer/
   link-routing.ts  Flow link curves and label pills (pure, unit-tested)
   text-fit.ts      Fitting card text to a pixel width (pure, unit-tested)
   camera.ts        Pan/zoom math (pure, unit-tested)
+  map-motion.ts    FLIP card and edge motion math for live updates (pure, unit-tested)
   minimap-geometry.ts  Where the minimap draws the map and the view (pure, unit-tested)
   search.ts        Matching cards for the find box (pure, unit-tested)
   session-filter.ts  What the session list shows (pure, unit-tested)

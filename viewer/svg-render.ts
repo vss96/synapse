@@ -10,6 +10,7 @@ import { STATUS_LABELS, TYPE_BADGES, nodeChanges, tallyChanges, tallySvg, toneCl
 import { byId, escXml, setHtml } from "./dom.js";
 import { ROOT, latestActiveTask, layoutTree, type Side, type ViewMode } from "./layout.js";
 import { routeBounds, routeLinks } from "./link-routing.js";
+import { MOTION_MS, currentCardPoses, easeOutCubic, planCardTweens, treeEdgeD, type CardPose, type CardTween } from "./map-motion.js";
 import { drawMinimap, type MiniCard } from "./minimap.js";
 import { openSidebar } from "./panels.js";
 import { updateTabUI } from "./sidebar.js";
@@ -78,10 +79,10 @@ function edgeClass(children: readonly MindmapNode[]) {
   return "edge";
 }
 
-/** A tree edge from a parent's right side (x1, y1) to a child's left side (x2, y2). */
-function edgePath(cls: string, x1: number, y1: number, x2: number, y2: number) {
-  const mx = (x1 + x2) / 2;
-  return `<path class="${cls}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
+/** A tree edge from a parent's facing side (x1, y1) to a child's facing side (x2, y2). */
+function edgePath(cls: string, x1: number, y1: number, x2: number, y2: number, meta?: { from: string; to: string; side: Side }) {
+  const attrs = meta ? ` data-edge-from="${escXml(meta.from)}" data-edge-to="${escXml(meta.to)}" data-edge-side="${meta.side}"` : "";
+  return `<path class="${cls}"${attrs} d="${treeEdgeD(x1, y1, x2, y2)}"/>`;
 }
 
 /** What a card is called to a screen reader: the visible card says the rest with color and icons. */
@@ -111,6 +112,20 @@ const EMPTY_VIEW_MESSAGES: Record<ViewMode, string> = {
 
 const viewEmpty = byId("view-empty");
 let lastActive: { session?: string; task?: string } = {};
+let motion: {
+  session: string;
+  view: ViewMode;
+  centered: boolean;
+  poses: Map<string, CardPose>;
+  tweens: Map<string, CardTween>;
+  startedAt: number;
+  rafId: number | null;
+} | null = null;
+
+function stopMotion(): void {
+  if (motion?.rafId != null) cancelAnimationFrame(motion.rafId);
+  motion = null;
+}
 
 /** Draw `doc`, or the empty state without one. */
 export function renderMap(doc: MindmapDocument | null): void {
@@ -118,6 +133,7 @@ export function renderMap(doc: MindmapDocument | null): void {
   const empty = byId("empty-state");
 
   if (!doc || !doc.nodes[ROOT]) {
+    stopMotion();
     svg.innerHTML = "";
     viewEmpty.hidden = true;
     empty.style.display = "flex";
@@ -127,11 +143,25 @@ export function renderMap(doc: MindmapDocument | null): void {
   empty.style.display = "none";
   followActiveTask(doc);
 
+  let prevPoses: Map<string, CardPose> | null = null;
+  if (motion) {
+    if (motion.rafId != null) {
+      cancelAnimationFrame(motion.rafId);
+      const elapsed = performance.now() - motion.startedAt;
+      motion.poses = currentCardPoses(motion.poses, motion.tweens, elapsed / MOTION_MS);
+      motion.rafId = null;
+    }
+    if (motion.session === doc.id && motion.view === state.viewMode && motion.centered === state.centered) {
+      prevPoses = motion.poses;
+    }
+  }
+
   const nodes = doc.nodes;
   const nowMs = Date.now();
   const unseen = new Set(unseenCards().map((n) => n.id));
   const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed, { centered: state.centered });
   if (!layout) {
+    stopMotion();
     svg.innerHTML = "";
     drawMinimap({ w: 0, h: 0 }, []);
     return;
@@ -189,8 +219,9 @@ export function renderMap(doc: MindmapDocument | null): void {
       const childNode = nodes[cid];
       if (!cp || !childNode || inGrid.has(cid)) continue;
       // From the side of the parent facing the child, to the child's side facing back.
-      const left = cp.side === -1;
-      edges += edgePath(edgeClass([childNode]), left ? px : px + p.w, py, cp.x + OFX + (left ? cp.w : 0), cp.y + OFY);
+      const side: Side = cp.side === -1 ? -1 : 1;
+      const left = side === -1;
+      edges += edgePath(edgeClass([childNode]), left ? px : px + p.w, py, cp.x + OFX + (left ? cp.w : 0), cp.y + OFY, { from: id, to: cid, side });
     }
 
     // Determine node classes
@@ -317,6 +348,87 @@ export function renderMap(doc: MindmapDocument | null): void {
 
   drawMinimap(scene, miniCards); // before the camera is placed, which updates its outline
   placeCamera(doc);
+
+  const nextPoses = new Map<string, CardPose>();
+  for (const [id, box] of nodeBoxes) {
+    const parent = nodeById(doc, id)?.parent;
+    nextPoses.set(id, { ...box, ...(parent ? { parent } : {}) });
+  }
+  const tweens = prevPoses && prevPoses.size > 0 ? planCardTweens(prevPoses, nextPoses) : new Map<string, CardTween>();
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canAnimate = tweens.size > 0 && !reduced && typeof requestAnimationFrame === "function" && typeof svg.animate === "function";
+  if (!canAnimate) {
+    motion = { session: doc.id, view: state.viewMode, centered: state.centered, poses: nextPoses, tweens: new Map(), startedAt: 0, rafId: null };
+    return;
+  }
+
+  const cardEls = new Map<string, SVGGElement>();
+  for (const el of svg.querySelectorAll<SVGGElement>(".node-group[data-node-id]")) {
+    const id = el.dataset.nodeId;
+    if (id !== undefined && tweens.has(id)) cardEls.set(id, el);
+  }
+  const edgeEls: { el: SVGPathElement; from: string; to: string; side: Side; fadeIn: boolean }[] = [];
+  for (const el of svg.querySelectorAll<SVGPathElement>("path.edge[data-edge-from][data-edge-to]")) {
+    const from = el.dataset.edgeFrom;
+    const to = el.dataset.edgeTo;
+    if (from === undefined || to === undefined || (!tweens.has(from) && !tweens.has(to))) continue;
+    const side: Side = el.dataset.edgeSide === "-1" ? -1 : 1;
+    edgeEls.push({ el, from, to, side, fadeIn: tweens.get(to)?.fadeIn ?? false });
+  }
+
+  const applyFrame = (progress: number) => {
+    const e = easeOutCubic(progress);
+    const remain = 1 - e;
+    const done = progress >= 1;
+    for (const [id, tw] of tweens) {
+      const el = cardEls.get(id);
+      if (!el) continue;
+      if (done) {
+        el.removeAttribute("transform");
+        if (tw.fadeIn) el.removeAttribute("opacity");
+      } else {
+        el.setAttribute("transform", `translate(${(tw.fromDx * remain).toFixed(2)} ${(tw.fromDy * remain).toFixed(2)})`);
+        if (tw.fadeIn) el.setAttribute("opacity", e.toFixed(3));
+      }
+    }
+    if (edgeEls.length === 0) return;
+    const poses = done ? nextPoses : currentCardPoses(nextPoses, tweens, progress);
+    for (const edge of edgeEls) {
+      const p = poses.get(edge.from);
+      const c = poses.get(edge.to);
+      if (!p || !c) continue;
+      const left = edge.side === -1;
+      edge.el.setAttribute("d", treeEdgeD(left ? p.x : p.x + p.w, p.y + p.h / 2, left ? c.x + c.w : c.x, c.y + c.h / 2));
+      if (edge.fadeIn) {
+        if (done) edge.el.removeAttribute("opacity");
+        else edge.el.setAttribute("opacity", e.toFixed(3));
+      }
+    }
+  };
+
+  const current = {
+    session: doc.id,
+    view: state.viewMode,
+    centered: state.centered,
+    poses: nextPoses,
+    tweens,
+    startedAt: performance.now(),
+    rafId: null as number | null,
+  };
+  motion = current;
+  applyFrame(0);
+  const tick = (now: number) => {
+    if (motion !== current) return;
+    const progress = (now - current.startedAt) / MOTION_MS;
+    if (progress >= 1) {
+      applyFrame(1);
+      current.rafId = null;
+      return;
+    }
+    applyFrame(progress);
+    current.rafId = requestAnimationFrame(tick);
+  };
+  current.rafId = requestAnimationFrame(tick);
 }
 
 /**

@@ -48,6 +48,8 @@ export const svgEl = byId("svg", SVGSVGElement);
 const findBox = query(".map-search");
 
 let camera: Camera = { scale: 1, tx: 0, ty: 0 };
+let renderedCamera: Camera | null = null;
+let cameraAnim: Animation | null = null;
 /** The pointer dragging the canvas, if one is. */
 let panning: number | null = null;
 let startX = 0, startY = 0, startTx = 0, startTy = 0;
@@ -74,6 +76,7 @@ export function requestFreshView(): void {
 export function placeCamera(doc: MindmapDocument): void {
   // Any view's task, not the drawn one: folding its branch away isn't the agent moving on.
   const active = latestActiveTask(doc)?.id ?? null;
+  const follow = !viewPending && active !== lastActiveId;
   if (viewPending || active !== lastActiveId) {
     // Measure now: the canvas may have just come back from behind the overview, before any resize was observed.
     fitAboveOverlays();
@@ -81,7 +84,7 @@ export function placeCamera(doc: MindmapDocument): void {
   }
   viewPending = false;
   lastActiveId = active;
-  applyTransform();
+  applyTransform(follow);
 }
 
 /** Told where the camera is, the size it fills (above the bottom controls) and the whole canvas's. */
@@ -110,13 +113,33 @@ function clearOfPanels(next: Camera, boxes: readonly Box[]): Camera {
   return clearCovers(next, boxes, view, (c) => [find, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
 }
 
-function applyTransform() {
+function applyTransform(animate = false) {
   const { scale, tx, ty } = camera;
+  const prev = renderedCamera;
+  cameraAnim?.cancel();
+  cameraAnim = null;
   // Measured before the scene changes, so panning doesn't make the browser lay the page out twice.
   const view = viewSize();
   const canvas = canvasSize();
-  svgEl.querySelector(".scene")?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
+  const scene = svgEl.querySelector(".scene");
+  scene?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
   cameraListener(camera, view, canvas);
+  const moved = prev !== null && (Math.abs(prev.tx - tx) > 0.5 || Math.abs(prev.ty - ty) > 0.5 || Math.abs(prev.scale - scale) > 0.002);
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (animate && moved && scene && typeof scene.animate === "function" && !reduced) {
+    cameraAnim = scene.animate(
+      [
+        { transform: `translate(${prev.tx}px, ${prev.ty}px) scale(${prev.scale})` },
+        { transform: `translate(${tx}px, ${ty}px) scale(${scale})` },
+      ],
+      { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    cameraAnim.finished.catch(() => {});
+    cameraAnim.onfinish = () => {
+      cameraAnim = null;
+    };
+  }
+  renderedCamera = { ...camera };
 }
 
 /** Put scene point (x, y) in the middle of the view, at the same zoom. */
@@ -138,7 +161,7 @@ function activeNodeId(doc: MindmapDocument): string {
   return active?.id ?? ROOT;
 }
 
-function focusActive() {
+function focusActive(animate = false) {
   if (!state.currentDoc) return;
   const id = activeNodeId(state.currentDoc);
   const box = nodeBoxes.get(id);
@@ -146,12 +169,12 @@ function focusActive() {
   // With no active task, keep the root at the left edge so its branches fill the view; centered, they grow both ways.
   const atLeftEdge = id === ROOT && !state.centered;
   if (box) camera = centerCamera(atLeftEdge ? box.x - 40 + view.w / 2 : box.x + box.w / 2, box.y + box.h / 2, view);
-  applyTransform();
+  applyTransform(animate);
 }
 
-function fitView() {
+function fitView(animate = false) {
   camera = fitCamera(sceneSize, viewSize());
-  applyTransform();
+  applyTransform(animate);
 }
 
 /**
@@ -183,7 +206,7 @@ export function revealNodes(ids: readonly string[]): void {
   const w = Math.max(...boxes.map((b) => b.x + b.w)) - x;
   const h = Math.max(...boxes.map((b) => b.y + b.h)) - y;
   camera = clearOfPanels(revealCamera(camera, { x, y, w, h }, viewSize()), boxes);
-  applyTransform();
+  applyTransform(true);
 }
 
 export function revealHighlighted(): void {
@@ -202,13 +225,13 @@ export function zoomToSelection(): void {
   const card = nodeBoxes.get(node.id);
   if (!card) return;
   camera = pathCamera([...subtree(doc, node).flatMap((n) => nodeBoxes.get(n.id) ?? []), card], viewSize());
-  applyTransform();
+  applyTransform(true);
 }
 
 // By position, not character: Shift+1 types a different character on each keyboard layout.
 document.addEventListener("keydown", (e) => {
   if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || !state.currentDoc || shortcutBlocked(e)) return;
-  if (e.code === "Digit1") fitView();
+  if (e.code === "Digit1") fitView(true);
   else if (e.code === "Digit2") zoomToSelection();
   else return;
   e.preventDefault();
@@ -217,7 +240,7 @@ document.addEventListener("keydown", (e) => {
 function zoomFromCenter(factor: number) {
   const { w, h } = viewSize();
   camera = zoomAt(camera, factor, w / 2, h / 2);
-  applyTransform();
+  applyTransform(true);
 }
 
 const CENTERED_KEY = "synapse.centered";
@@ -240,8 +263,8 @@ layoutBtn.onclick = () => {
 
 byId("zoom-in").onclick = () => zoomFromCenter(1.2);
 byId("zoom-out").onclick = () => zoomFromCenter(1 / 1.2);
-byId("zoom-fit").onclick = fitView;
-byId("zoom-focus").onclick = focusActive;
+byId("zoom-fit").onclick = () => fitView(true);
+byId("zoom-focus").onclick = () => focusActive(true);
 
 // End #svg above the bottom overlays (legend, zoom controls) so fitting and centering use the
 // unobstructed area; panned content still shows beneath them because #svg doesn't clip.
