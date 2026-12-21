@@ -79,7 +79,7 @@ The file count is the files an agent logged, followed by the ones found only by 
 - **Archive completed**: hover over a group name and click **Archive N done** to archive every finished session in the group at once. **Undo** brings them all back. Lists without groups don't have this button.
 - **Archived**: the button beside the filter shows how many sessions are archived. Click it to list them, with **Restore** and **Delete** on each one, and again to go back.
 
-  <img src="../screenshots/archive-sessions.png" alt="Sessions panel with the Archive button on a hovered session and the Archived group expanded" width="260">
+  <img src="../screenshots/archive-sessions.png" alt="Sessions panel with the Archived toggle active and Restore and Delete buttons shown on a hovered session" width="260">
 - **Delete**: on an archived or unreadable session, click **Delete**, then **Confirm** within a few seconds. This removes the mindmap file for good and can't be undone. An unreadable file whose name isn't a mindmap ID has no **Delete** button, so remove it from the data directory yourself. An agent can do the same with [`delete_mindmap`](../reference/tools#delete-mindmap).
 - **Live dot**: shown on sessions updated in the last 2 minutes.
 - **Filter**: type in the box to narrow the list. It matches session titles, what's inside a session (node labels and notes, up to about 8,000 characters per session), and repository and worktree names. Matches are one list, newest first, and each row names its repository. Archived sessions are included and marked **archived**. The header shows how many match, for example **Sessions (34 of 124)**.

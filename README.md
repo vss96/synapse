@@ -51,9 +51,19 @@ Track a real-time chronological log of every plan update, HLD mapping, and file 
 ![Live Activity Stream](docs/screenshots/activity-feed.png)
 
 ### 5. Archiving Sessions
-Sessions are grouped by repository. Hover over a finished session and click **Archive** to tuck it into the collapsed **Archived** group at the bottom; nothing is deleted, and **Restore** brings it back:
+Sessions are grouped by repository (with pinned sessions at the top). Hover over a finished session and click **Archive** to tuck it away without deleting anything. Click **Archived** beside the filter to list archived sessions, then hover over one to **Restore** or **Delete** it:
 
-<img src="docs/screenshots/archive-sessions.png" alt="Sessions panel with the Archive button on a hovered session and the Archived group expanded" width="260">
+<img src="docs/screenshots/archive-sessions.png" alt="Sessions panel with the Archived toggle active and Restore and Delete buttons shown on a hovered session" width="260">
+
+### 6. Overview Board & Peek
+See every agent at once across **Needs you**, **Working**, **Waiting**, and **Done** lanes, with warnings when two sessions changed the same file. Press **Space** on a card to peek at its next steps and recent activity without leaving the board:
+
+![Overview board with lanes, overlap warnings, and the Peek panel open](docs/screenshots/overview-board.png)
+
+### 7. Answering a Waiting Agent
+When an agent calls `wait_for_answer`, the task turns **blocked** with its question and the Inspector shows **Your answer**. Send your reply straight back to the waiting agent with **Send** (or **⌘↵** / **Ctrl+Enter**):
+
+![Plan & Tasks view with a waiting agent's question and the Send answer box in the Inspector](docs/screenshots/answer-agent.png)
 
 ---
 
