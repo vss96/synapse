@@ -55,6 +55,8 @@ viewer/
   find.ts          The find box
   panels.ts        Showing and hiding the session list, sidebar and legend
   collapse.ts      Folded branches, remembered per session
+  viewed.ts        "Viewed" marks on changed files, and which have changed since (pure, unit-tested)
+  viewed-store.ts  Remembering those marks per session
   toast.ts         Short messages, with an optional Undo
   shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
   timeline-bar.ts  The timeline strip under the header
