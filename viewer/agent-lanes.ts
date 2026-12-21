@@ -26,6 +26,14 @@ export function laneOf(s: MindmapListItem, nowMs: number): Lane {
   return "waiting";
 }
 
+/** A working agent that has logged nothing for this long is worth a look: it may have stopped. */
+export const STALLED_AFTER_MS = 30 * 60 * 1000;
+
+/** Whether a session in the Working lane has gone quiet. Long steps go quiet too, so this is a hint, not a lane. */
+export function isStalled(s: MindmapListItem, nowMs: number): boolean {
+  return laneOf(s, nowMs) === "working" && nowMs - Date.parse(s.updatedAt) >= STALLED_AFTER_MS;
+}
+
 /** The sessions that aren't archived, by lane, each lane in the order `items` gives them. */
 export function sessionsByLane(items: readonly MindmapListItem[], nowMs: number): Record<Lane, MindmapListItem[]> {
   const lanes: Record<Lane, MindmapListItem[]> = { blocked: [], working: [], waiting: [], done: [] };
