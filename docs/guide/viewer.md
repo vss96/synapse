@@ -184,7 +184,7 @@ Click a node to inspect it. The Inspector shows:
 - The node's parents, as links up to the root.
 - The label, type, status, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
 - **Agent Thinking / Notes**: the node's `notes`.
-- **Child Nodes**: the nodes directly below it, with their statuses, plus the progress and changes of the whole branch. Click one to jump to it.
+- **Child Nodes**: the nodes directly below it, with an icon for each task's status (**○** planned, **◐** in progress, **✔** completed, **✖** blocked), plus the progress and changes of the whole branch. Click one to jump to it.
 - **Concept & Data Flow Links**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
 - **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
 
@@ -209,7 +209,7 @@ A relative path opens under the session's workspace. If the agent logged a relat
 
 ## Activity tab
 
-The Activity tab is a timeline of everything that happened in the session, newest first, under a heading for each day (**Today**, **Yesterday**, or the date): mindmap creation, plan status changes, HLD mappings, links, the files an agent logged with their change tallies, and git syncs. Hover over a time to see the full date.
+The Activity tab is a timeline of everything that happened in the session, newest first, under a heading for each day (**Today**, **Yesterday**, or the date): mindmap creation, plan status changes, HLD mappings, links, the files an agent logged with their change tallies, and git syncs. A file entry shows its action as a badge, like the Changes tab, with the card it was logged on below it. An entry that changed a task's status starts with that status's icon. Hover over a time to see the full date.
 
 Files that only the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picked up are left out at first, because there can be hundreds of them. Click **Auto-detected file changes (N)** to mix them in, and again to take them out. A session keeps 100 entries, and these are the first to go when it's full, so a busy workspace can't push out the history of what the agent did. The [Changes tab](#changes-tab) always lists every file.
 
