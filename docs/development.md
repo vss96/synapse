@@ -13,6 +13,7 @@ bun install
 
 | Command | What it does |
 |---|---|
+| `bun run typecheck` | Type-checks `src/`, `viewer/`, and `tests/` without emitting output |
 | `bun run test` | Type-checks the tests, bundles the viewer app (the viewer tests need it), and runs the test suite (`bun:test`, in `tests/`) |
 | `bun run build` | Removes `dist/`, compiles `src/` to `dist/` with `tsc`, type-checks the browser code (`tsc -p viewer`), and bundles `viewer/app.ts` to `dist/web/app.js` with esbuild. It doesn't need Bun, so `npm run build` works too |
 | `bun run build:web` | Only bundles `viewer/app.ts` to `dist/web/app.js` |
@@ -72,6 +73,7 @@ viewer/
   dom.ts           DOM and text helpers
   layout.ts        Tree layout: views, folding, card positions, wrapped grids (pure, unit-tested)
   link-routing.ts  Flow link curves and label pills (pure, unit-tested)
+  map-motion.ts    FLIP deltas and edge tweening for smooth live updates (pure, unit-tested)
   text-fit.ts      Fitting card text to a pixel width (pure, unit-tested)
   camera.ts        Pan/zoom math (pure, unit-tested)
   map-motion.ts    FLIP card and edge motion math for live updates (pure, unit-tested)
@@ -94,9 +96,10 @@ viewer/
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)
+  time.ts          Relative time and day-heading formatting (pure, unit-tested)
   tsconfig.json    DOM type-check, starting from app.ts
 tests/             bun:test suites, including viewer-dom, which runs the built page in a simulated DOM
-docs/              This site (VitePress); docs/public holds the logo and favicon
+docs/              This site (VitePress); docs/diagrams holds inline SVG diagram components, and docs/public holds the logo, favicon, hero SVG, demo video, and poster
 ```
 
 A few conventions:
