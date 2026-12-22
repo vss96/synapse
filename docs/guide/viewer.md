@@ -4,7 +4,7 @@
 npx synapse-mindmap viewer --open
 ```
 
-The viewer is a local web page that draws every mindmap in your data directory. It updates live while agents work. It only reads the data directory, except for the **Sync Git** button and archiving, restoring or deleting a session. Agents don't need it to be running.
+The viewer is a local web page that draws every mindmap in your data directory. It updates live while agents work. It only reads the data directory, except for the **Sync Git** button, answering a waiting agent, and archiving, restoring or deleting a session. Agents don't need it to be running.
 
 ## Layout
 

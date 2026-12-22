@@ -1,27 +1,19 @@
+<script setup>
+import SystemArchitectureDiagram from '../diagrams/SystemArchitectureDiagram.vue'
+import QuestionFlowDiagram from '../diagrams/QuestionFlowDiagram.vue'
+import ViewerArchitectureDiagram from '../diagrams/ViewerArchitectureDiagram.vue'
+</script>
+
 # How It Works
 
 ## Architecture
 
-```text
- ┌──────────────┐  stdio (MCP)  ┌───────────────────┐   writes   ┌──────────────────────────┐
- │ Coding agent │ ────────────▶ │ Synapse MCP server│ ─────────▶ │ SYNAPSE_DATA_DIR         │
- │ (any client) │               │ synapse-mindmap   │            │  mm_xxxxxxxx.json  …     │
- └──────────────┘               │ mcp               │            └────────────┬─────────────┘
-                                └─────────┬─────────┘                         │ fs watch
-                                          │ fs watch + git                    ▼
-                                ┌─────────▼─────────┐            ┌──────────────────────────┐
-                                │ Your workspace    │            │ Viewer server            │
-                                │ (git repository)  │            │ synapse-mindmap viewer   │
-                                └───────────────────┘            └────────────┬─────────────┘
-                                                                              │ SSE
-                                                                              ▼
-                                                                         Browser UI
-```
+<SystemArchitectureDiagram />
 
 - **The MCP server** (`synapse-mindmap mcp`) is a stdio process that the client starts. Each tool call loads a mindmap document, changes it, and writes it back as `<mindmapId>.json` in the data directory.
-- **The data directory** (`SYNAPSE_DATA_DIR`, default `~/.synapse/data`) is the only shared state. There is no database. Besides the mindmaps, it holds their short-lived lock files and one small `.claim` file per watched workspace. The server and the viewer only share these files, so they can start and stop independently, and several agents or sessions can write to the same directory at once.
+- **The data directory** (`SYNAPSE_DATA_DIR`, default `~/.synapse/data`) is the only shared state. There is no database. Besides the mindmaps, it holds their short-lived lock files (`<mindmapId>.json.lock`), one small `.claim` file per watched workspace, and `<mindmapId>.questions` files for agents waiting on user answers. The server and the viewer only share these files, so they can start and stop independently, and several agents or sessions can write to the same directory at once.
 - **Writes take a lock.** A process writing a mindmap holds `<mindmapId>.json.lock`, which records its process ID, so a write can't overwrite another process's change. A lock left by a process that has died is taken over. If a live process keeps the lock for more than 15 seconds, the tool call or viewer action waiting for it fails with an error that names the process.
-- **The viewer** (`synapse-mindmap viewer`) is a small HTTP server on `127.0.0.1` that reads the same store and watches the data directory. When a file changes, it pushes a `mindmap_updated` event to the browser over Server-Sent Events. Updates are debounced per file, so concurrent writes from different sessions don't hide each other. The browser then fetches that mindmap again.
+- **The viewer** (`synapse-mindmap viewer`) is a small HTTP server on `127.0.0.1` that reads the same store and watches the data directory. When a mindmap file changes, it pushes a `mindmap_updated` event to the browser over Server-Sent Events (debounced per file so concurrent writes don't hide each other), and the browser fetches that mindmap again. When a `.questions` file changes, or a 1-second check sees a wait expire or exit, it pushes a `questions` event.
 - **Mindmap IDs** must match `[A-Za-z0-9_-]+`. Every lookup by the MCP tools and the viewer checks this, so an ID can't point outside the data directory.
 
 ### Viewer HTTP API
@@ -31,14 +23,15 @@
 | `GET /` | The viewer page (`viewer/index.html`) |
 | `GET /app.js` | The bundled viewer script |
 | `GET /logo.png`, `GET /favicon.png` | Images |
-| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths`, `detectedPaths` and `checkout` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
-| `GET /api/mindmaps/:id` | One full mindmap document, or `500` if it can't be read |
+| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `blockedTask`, `blockedNote`, `lastActivity`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths`, `detectedPaths` and `checkout` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
+| `GET /api/mindmaps/:id` | One full mindmap document, `404` if the ID is invalid or missing, or `500` if it can't be read |
 | `DELETE /api/mindmaps/:id` | Deletes a mindmap and returns `{ id, deleted: true }`, or `404` if the ID is invalid or there's no such mindmap |
 | `POST /api/sync-git` | Body `{ "mindmapId": "…", "workspacePath"?: "…" }`. Runs [git sync](#git-sync) and returns `{ synced, mindmap }` |
 | `POST /api/archive` | Body `{ "mindmapId": "…", "archived": true \| false }`. Archives or restores a session without changing its `updatedAt`, and returns `{ id, archivedAt }` (`null` once restored) |
-| `GET /events` | SSE stream of events with a `type` and a `timestamp`: `connected`, `mindmap_updated` with `id` and `item` (the session's entry in the list), `mindmap_unreadable` with `id` and `error`, and `mindmap_deleted` with `id` |
+| `POST /api/answer` | Body `{ "mindmapId": "…", "nodeId": "…", "questionId": "…", "answer": "…" }`. Stores the user's answer (up to 10,000 characters) for a waiting agent and returns `{ sent: true }`, or `409` if already answered or nobody is waiting any more |
+| `GET /events` | SSE stream of events with a `type` and a `timestamp`: `connected`, `mindmap_updated` with `id` and `item` (the session's entry in the list), `mindmap_unreadable` with `id` and `error`, `mindmap_deleted` with `id`, and `questions` with `id` and `questions` (a map of `nodeId` to `{ id, state, previous? }`). Newly connected clients also receive the current `questions` snapshot immediately after `connected` |
 
-All routes return `403` unless the `Host` header is `localhost`, `127.0.0.1`, or `[::1]` on the viewer's port. This protects against DNS rebinding. The `POST` and `DELETE` routes reject a cross-origin `Origin` with `403`. Both `POST` routes also require `Content-Type: application/json` and validate `mindmapId`. `POST /api/sync-git` also needs a `workspacePath`, either from the mindmap or from the request body.
+All routes return `403` unless the `Host` header is `localhost`, `127.0.0.1`, or `[::1]` on the viewer's port. This protects against DNS rebinding. The `POST` and `DELETE` routes reject a cross-origin `Origin` with `403`. All three `POST` routes require `Content-Type: application/json` (`415`), enforce a 100,000-character body limit (`413`), and validate their JSON payloads (`400`). `POST /api/sync-git` also needs a `workspacePath`, either from the mindmap or from the request body.
 
 ### Comparing sessions' files
 
@@ -93,7 +86,24 @@ When a mindmap has a `workspacePath`, the MCP server watches that directory recu
 
 ## Questions for the user
 
-The MCP server and the viewer are separate processes that share only the data directory. When an agent calls [`wait_for_answer`](../reference/tools#wait-for-answer), the server writes the question to `<mindmap id>.questions`, the viewer stores your answer there, and the waiting call picks it up. It is a file of its own so that waiting doesn't change the mindmap's "last updated" time. It records the waiting server's process ID, so the viewer can tell a killed server from a waiting one. This needs both on the same machine: an MCP server inside a container that shares the data directory with a viewer outside it shows no answer box.
+The MCP server and the viewer are separate processes that share only the data directory. When an agent calls [`wait_for_answer`](../reference/tools#wait-for-answer), the server writes the question to `<mindmap id>.questions`, the viewer stores your answer there, and the waiting call picks it up. It is a file of its own so that waiting doesn't change the mindmap's "last updated" time.
+
+<QuestionFlowDiagram />
+
+- **Wait window & polling:** A call waits for `50 s` by default (`25 m` for `claude-code`, sending progress notifications every `20 s`), polling `<mindmapId>.questions` every `300 ms`. When a wait ends without an answer, the question stays open for a `20 s` grace window so the agent can call `wait_for_answer` again without losing an answer sent in between.
+- **Liveness checks:** Every change to `<mindmapId>.questions` is made under the mindmap's lock (`store.update`). The viewer re-checks open and sent questions every `1 s` so an expired wait or a killed MCP server process updates the UI even when nothing writes to disk. This needs both on the same machine: an MCP server inside a container that shares the data directory with a viewer outside it shows no answer box.
+- **Stored record:** `<mindmapId>.questions` maps `nodeId` to `{ id, text, pid?, call, until, answer?, deliveredAt?, previous? }`, where `id` is a `q_…` identifier, `pid` is the waiting MCP server's process ID (omitted during the grace window), `call` identifies the current wait call, and `previous` points to the last delivered question ID on that task.
+- **Viewer states:** Each question is broadcast as `open` (waiting for you), `sent` (answer stored, not yet collected), `delivered` (returned to the agent and task moved back to `in_progress`), or `missed` (`until` passed or the waiting `pid` exited before delivery).
+
+## Browser viewer architecture
+
+The viewer (`viewer/app.ts`) is bundled with esbuild to `dist/web/app.js` with no runtime framework dependencies.
+
+<ViewerArchitectureDiagram />
+
+- **Pure, unit-tested logic:** Layout (`layout.ts`), curved link routing (`link-routing.ts`), animation deltas (`map-motion.ts`), session overlap detection (`overlaps.ts`), overview lanes (`agent-lanes.ts`), timeline spans (`timeline.ts`), and search/filtering stay pure and are unit-tested in `bun:test` without a DOM.
+- **Smooth live updates:** When an SSE update arrives, `svg-render.ts` animates cards and Bezier edges via `requestAnimationFrame` using FLIP deltas from `map-motion.ts`, while `canvas.ts` glides programmatic camera moves with the Web Animations API (respecting `prefers-reduced-motion`).
+- **DOM preservation & browser storage:** `dom.ts` keeps focused elements and scroll positions across live re-renders via `data-keep` (syncing a textarea's value only when a follow-up question replaces a delivered one). Pins, collapsed branches, seen timestamps, and viewed marks live in `localStorage`.
 
 ## Data model
 
@@ -107,7 +117,7 @@ A mindmap is one JSON document:
   "createdAt": "2026-10-17T09:00:00.000Z",
   "updatedAt": "2026-10-17T09:12:41.000Z",
   "nodes": {
-    "root": { "id": "root", "label": "Add rate limiting", "type": "root", "status": "in_progress", "parent": null, "children": ["n_x1y2z3"] },
+    "root": { "id": "root", "label": "Add rate limiting", "type": "root", "parent": null, "children": ["n_x1y2z3"] },
     "n_x1y2z3": {
       "id": "n_x1y2z3",
       "label": "Add limiter middleware",
@@ -150,7 +160,7 @@ It's optional. It's absent outside a repository and on mindmaps saved before it 
 
 An archived session also has `archivedAt`, the time it was archived in the viewer.
 
-IDs are generated: `mm_…` for mindmaps, `n_…` for nodes, and `l_…` for links. The root node is always `root`.
+IDs are generated: `mm_…` for mindmaps, `n_…` for nodes, `l_…` for links, and `q_…` for questions. The root node is always `root`.
 
 ### Node types
 
