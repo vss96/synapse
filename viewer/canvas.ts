@@ -24,6 +24,7 @@ import { isHighlighted, nodeById, render, selectNode, state } from "./state.js";
 
 // View Mode Switcher (Split / Plan / HLD)
 export function setViewMode(mode: ViewMode): void {
+  state.handoff = false;
   state.viewMode = mode;
   document.querySelectorAll<HTMLElement>("#view-switcher button").forEach((b) => {
     b.classList.toggle("active", b.dataset.mode === state.viewMode);
@@ -33,8 +34,16 @@ export function setViewMode(mode: ViewMode): void {
   render();
 }
 
+/** Leave a finished session's handoff for its map. The caller redraws. */
+export function showMap(): void {
+  if (!state.handoff) return;
+  state.handoff = false;
+  requestFreshView(); // it was hidden, so its camera has nothing to go on
+}
+
 /** Select a node picked in the sidebar and bring it into view, switching to the split view if this view hides it. */
 export function showNode(id: string): void {
+  showMap();
   selectNode(id);
   const node = state.currentDoc && nodeById(state.currentDoc, id);
   if (state.currentDoc && node) expandTo(state.currentDoc, node);
@@ -45,7 +54,11 @@ export function showNode(id: string): void {
 
 const viewport = byId("viewport");
 export const svgEl = byId("svg", SVGSVGElement);
-const findBox = query(".map-search");
+/** The find box and the view switcher, over the top of the map. */
+const topPanels = query(".map-top");
+
+/** Zoomed out past this, the neuron style leaves out its finest detail. */
+const FAR_SCALE = 0.5;
 
 let camera: Camera = { scale: 1, tx: 0, ty: 0 };
 let renderedCamera: Camera | null = null;
@@ -105,12 +118,15 @@ export function setCover(cover: Cover): void {
 
 const canvasSize = (): Size => ({ w: viewport.clientWidth, h: viewport.clientHeight });
 
-/** `next`, moved if need be so that the find box and the minimap hide none of these cards. */
+/** `next`, moved if need be so that the find box, the view switcher and the minimap hide none of these cards. */
 function clearOfPanels(next: Camera, boxes: readonly Box[]): Camera {
   const view = viewSize();
   const canvas = canvasSize();
-  const find = { x: findBox.offsetLeft, y: findBox.offsetTop, w: findBox.offsetWidth, h: findBox.offsetHeight };
-  return clearCovers(next, boxes, view, (c) => [find, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
+  // Each one's offset is from the row they're in, which is positioned on the canvas.
+  const top = [...topPanels.children].flatMap((el) =>
+    el instanceof HTMLElement ? [{ x: topPanels.offsetLeft + el.offsetLeft, y: topPanels.offsetTop + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }] : [],
+  );
+  return clearCovers(next, boxes, view, (c) => [...top, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
 }
 
 function applyTransform(animate = false) {
@@ -123,6 +139,7 @@ function applyTransform(animate = false) {
   const canvas = canvasSize();
   const scene = svgEl.querySelector(".scene");
   scene?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
+  svgEl.classList.toggle("far", scale < FAR_SCALE);
   cameraListener(camera, view, canvas);
   const moved = prev !== null && (Math.abs(prev.tx - tx) > 0.5 || Math.abs(prev.ty - ty) > 0.5 || Math.abs(prev.scale - scale) > 0.002);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,13 +184,29 @@ function focusActive(animate = false) {
   const box = nodeBoxes.get(id);
   const view = viewSize();
   // With no active task, keep the root at the left edge so its branches fill the view; centered, they grow both ways.
-  const atLeftEdge = id === ROOT && !state.centered;
+  const atLeftEdge = id === ROOT && !(state.cards && state.centered);
   if (box) camera = centerCamera(atLeftEdge ? box.x - 40 + view.w / 2 : box.x + box.w / 2, box.y + box.h / 2, view);
   applyTransform(animate);
 }
 
+/** The session's title, or its root card, if any of it is on screen: it's what tells you where you are. */
+function titleOnScreen({ scale, tx, ty }: Camera): Box[] {
+  const box = nodeBoxes.get(ROOT);
+  if (!box) return [];
+  const view = viewSize();
+  const [x, y] = [box.x * scale + tx, box.y * scale + ty];
+  return x + box.w * scale > 0 && y + box.h * scale > 0 && x < view.w && y < view.h ? [box] : [];
+}
+
 function fitView(animate = false) {
-  camera = fitCamera(sceneSize, viewSize());
+  const view = viewSize();
+  camera = fitCamera(sceneSize, view);
+  if (clearOfPanels(camera, titleOnScreen(camera)) !== camera) {
+    // The title would be under the panels at the top, so fit the map below them.
+    const top = topPanels.offsetTop + topPanels.offsetHeight;
+    const below = fitCamera(sceneSize, { w: view.w, h: view.h - top });
+    camera = { ...below, ty: below.ty + top };
+  }
   applyTransform(animate);
 }
 
@@ -189,11 +222,12 @@ function initialView() {
   if (active.type === "root") {
     const root = nodeBoxes.get(ROOT);
     if (!root) return focusActive();
-    camera = pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize());
+    camera = clearOfPanels(pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize()), [root]);
     return applyTransform();
   }
   const path = [...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []);
-  camera = clearOfPanels(pathCamera(path, viewSize()), path.slice(-1)); // the active task, at its end
+  const whole = pathCamera(path, viewSize());
+  camera = clearOfPanels(whole, [...titleOnScreen(whole), ...path.slice(-1)]); // the active task, at its end
   applyTransform();
 }
 
@@ -230,7 +264,7 @@ export function zoomToSelection(): void {
 
 // By position, not character: Shift+1 types a different character on each keyboard layout.
 document.addEventListener("keydown", (e) => {
-  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || !state.currentDoc || shortcutBlocked(e)) return;
+  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || state.handoff || !state.currentDoc || shortcutBlocked(e)) return;
   if (e.code === "Digit1") fitView(true);
   else if (e.code === "Digit2") zoomToSelection();
   else return;
@@ -261,6 +295,26 @@ layoutBtn.onclick = () => {
   render();
 };
 
+const CARDS_KEY = "synapse.cards";
+const styleBtn = byId("style-btn");
+state.cards = remembered(CARDS_KEY) === "1";
+
+function updateStyleButton() {
+  document.body.classList.toggle("cards-map", state.cards); // for the legend
+  styleBtn.setAttribute("aria-pressed", String(state.cards));
+  styleBtn.title = state.cards ? "Draw the map as neurons" : "Draw the map as cards, with every note and file on them";
+  layoutBtn.hidden = !state.cards; // only cards grow from a root
+}
+updateStyleButton();
+
+styleBtn.onclick = () => {
+  state.cards = !state.cards;
+  remember(CARDS_KEY, state.cards);
+  updateStyleButton();
+  requestFreshView();
+  render();
+};
+
 byId("zoom-in").onclick = () => zoomFromCenter(1.2);
 byId("zoom-out").onclick = () => zoomFromCenter(1 / 1.2);
 byId("zoom-fit").onclick = () => fitView(true);
@@ -282,7 +336,7 @@ const overlayObserver = new ResizeObserver(() => {
 // Pointer events, so touch and pen pan the canvas too. Capture keeps the drag going outside it. Only the
 // pointer that started a drag moves it, or a second finger would make the canvas jump between the two.
 viewport.addEventListener("pointerdown", (e) => {
-  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .flow-label, .canvas-bottom, .map-search, .minimap"))) return;
+  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .run-group, .flow-label, .canvas-bottom, .map-top > *, .minimap"))) return;
   panning = e.pointerId;
   startX = e.clientX; startY = e.clientY;
   startTx = camera.tx; startTy = camera.ty;

@@ -6,8 +6,13 @@
 
 import { isFileEvent } from "../src/model/file-stats.js";
 import type { MindmapDocument, MindmapListItem } from "../src/model/schema.js";
-import { toneClass } from "./display.js";
+import { LANES } from "./agent-lanes.js";
+import { handoffCounts } from "../src/model/handoff.js";
+import { handoffText, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, isTyping, serverJson, setHtml } from "./dom.js";
+import { HUES, hueOf } from "./hue.js";
+import { miniCell } from "./mini-cell.js";
+import { lookOf } from "./neuron-layout.js";
 import { nowNext } from "./now-next.js";
 import { ARROW_KEYS, cardPosition, neighbourCard, type BoardCards, type CardPosition } from "./peek-nav.js";
 import { repoName, worktreeName } from "./session-groups.js";
@@ -60,7 +65,8 @@ document.addEventListener("keydown", () => (pointing = false), true);
 const cardOf = (id: string) => board.querySelector<HTMLElement>(`.agent-card[data-session-id="${CSS.escape(id)}"]`);
 
 function boardCards(): BoardCards {
-  return [...board.querySelectorAll(".overview-lane")].map((lane) => [...lane.querySelectorAll<HTMLElement>(".agent-card")].flatMap((card) => card.dataset.sessionId ?? []));
+  // Every lane, though an empty one isn't drawn, so a lane keeps its place when another empties.
+  return LANES.map((lane) => [...board.querySelectorAll<HTMLElement>(`.lane-${lane} .agent-card`)].flatMap((card) => card.dataset.sessionId ?? []));
 }
 
 /** Point out the peeked card. The board is redrawn often, so this runs after every redraw. */
@@ -119,15 +125,18 @@ async function load(target: Peek): Promise<void> {
 
 function nowNextHtml(doc: MindmapDocument): string {
   const summary = nowNext(doc);
-  if (summary.done) return `<div class="now-next-done">✔ Every task is completed.</div>`;
+  if (summary.done) {
+    const left = handoffCounts(doc);
+    return `<div class="now-next-done">Every step is done.</div>${left ? `<div class="${left.written ? "agent-waiting" : "agent-meta"}">${escXml(handoffText(left))}</div>` : ""}`;
+  }
   const rows = nowNextTasks(summary).map(
     ({ task, label }) => `
-    <div class="link-item now-next-item peek-task ${toneClass(task.status)}">
-      ${taskLineHtml(task, label)}
-      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(task.notes)}</span>` : ""}
+    <div class="link-item now-next-item peek-task">
+      ${miniCell(lookOf(task), task.id)}<span>${taskLineHtml(task, label)}
+      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(task.notes)}</span>` : ""}</span>
     </div>`,
   );
-  return rows.length ? rows.join("") : `<div class="peek-empty">No tasks under way or planned.</div>`;
+  return rows.length ? `<div class="cell-line">${rows.join("")}</div>` : `<div class="peek-empty">No tasks under way or planned.</div>`;
 }
 
 function activityHtml(doc: MindmapDocument, nowMs: number): string {
@@ -157,7 +166,7 @@ function bodyHtml({ doc }: Peek, item: MindmapListItem | undefined, problem: str
   if (!doc) return failed || `<div class="peek-empty">Loading…</div>`;
   return `
     ${failed}
-    <div class="section-title">Now / Next</div>
+    <div class="section-title">Now and next</div>
     ${nowNextHtml(doc)}
     <div class="section-title">Recent activity</div>
     ${activityHtml(doc, Date.now())}`;
@@ -173,6 +182,8 @@ function draw(target: Peek): void {
   panel.setAttribute("aria-label", `Peek at “${title}”`);
   const problem = problemOf(target, item);
   const focusWasInside = panel.contains(document.activeElement);
+  panel.classList.remove(...HUES.map((h) => `hue-${h}`));
+  panel.classList.add(`hue-${hueOf(target.id)}`);
   setHtml(
     panel,
     `

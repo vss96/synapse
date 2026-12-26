@@ -1,4 +1,4 @@
-/** The timeline strip under the header: the open session's activity over time (timeline.ts). */
+/** The timeline strip over the map: the open session's activity over time (timeline.ts). */
 
 import { showNode } from "./canvas.js";
 import { byId, escXml, setHtml } from "./dom.js";

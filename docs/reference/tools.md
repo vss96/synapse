@@ -1,6 +1,6 @@
 # MCP Tools
 
-The Synapse server provides 16 tools. Agents normally only need the first five. The rest are for inspecting and editing mindmaps.
+The Synapse server provides 17 tools. Agents normally only need the first six. The rest are for inspecting and editing mindmaps.
 
 | Tool | Purpose |
 |---|---|
@@ -9,6 +9,7 @@ The Synapse server provides 16 tools. Agents normally only need the first five. 
 | [`log_file_touch`](#log-file-touch) | Attach a file and its symbol-level changes |
 | [`update_plan_status`](#update-plan-status) | Move a task forward and start the next one |
 | [`wait_for_answer`](#wait-for-answer) | Ask the user a question and wait for the answer |
+| [`write_handoff`](#write-handoff) | Leave the user what to settle, what was chosen, and what to read first |
 | [`sync_git_status`](#sync-git-status) | Attach all uncommitted git changes |
 | [`link_nodes`](#link-nodes) | Draw a labeled arrow between two nodes |
 | [`unlink_nodes`](#unlink-nodes) | Remove links between two nodes |
@@ -167,6 +168,36 @@ A call doesn't wait for ever, because clients cut long calls off. It waits 50 se
 - The wait ends if the task is unblocked or removed, or the mindmap deleted. If the MCP server is killed, the viewer notices within a second.
 
 Returns: `mindmapId`, `nodeId`, `answered`, `summary`, and `answer` when there is one.
+
+## `write_handoff`
+
+Leave the user a handoff when the work is finished. A finished session [opens on it](../guide/viewer#handoff) in the viewer, as the agent's own unchecked claims. Completing the last step with `update_plan_status` replies with a hint to write one, unless there's one already and no step was started since.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `mindmapId` | string | ✓ | Mindmap ID |
+| `outcome` | string | ✓ | What is different now, in a sentence or two, up to 300 characters |
+| `toSettle` | object[] | ✓ | Up to 20 of `{ text, detail?, nodeId? }`: what the user must decide, do or check before merging, most important first. Failing, skipped or unrun tests, unfinished work, and problems left alone |
+| `choices` | object[] | ✓ | Up to 20 of `{ text, insteadOf?, detail?, nodeId? }`: what the agent decided without asking that the user might have decided differently |
+| `readFirst` | object[] | | Up to 10 of `{ path, why? }`: the files that matter most for a review, in reading order |
+
+`toSettle` and `choices` can be empty, but can't be left out, so an agent has to say that there's nothing. `text`, `insteadOf` and `why` take up to 300 characters, and `detail` up to 1000. Each `nodeId` must be a node in the mindmap, and the viewer links to it.
+
+```json
+{
+  "mindmapId": "mm_abc123",
+  "outcome": "Checkout sends the same key when it retries, so a customer is charged once.",
+  "toSettle": [
+    { "text": "3 tests in tests/webhooks fail", "detail": "They look unrelated, but I did not run them on main.", "nodeId": "task_tests" }
+  ],
+  "choices": [
+    { "text": "The key is the order id", "insteadOf": "the cart id", "detail": "Carts are reused after an abandoned checkout." }
+  ],
+  "readFirst": [{ "path": "src/checkout/charge.ts", "why": "The fix itself" }]
+}
+```
+
+It can be called before the last step is done, and then lists the steps still open. Calling it again replaces the earlier handoff. [`get_plan_summary`](#get-plan-summary) includes it.
 
 ## `sync_git_status`
 

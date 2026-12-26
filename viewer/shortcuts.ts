@@ -27,8 +27,8 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: [["↑"], ["↓"], ["←"], ["→"]], where: "On an overview card", what: "Go to another card; peek follows" },
   { keys: [["Tab"]], where: "On a peeked card", what: "Move into peek; Shift+Tab goes back" },
   { keys: [["Enter"]], where: "On an overview card", what: "Open that session" },
-  { keys: [["←"], ["→"]], where: "On a card", what: "Go to its parent, or to its first child" },
-  { keys: [["↑"], ["↓"]], where: "On a card", what: "Go to the previous or next sibling" },
+  { keys: [["←"], ["→"]], where: "On the map", what: "Go to the nearest cell that way. As cards: to the parent, or the first child" },
+  { keys: [["↑"], ["↓"]], where: "On the map", what: "Go to the nearest cell that way. As cards: to the previous or next sibling" },
   { keys: [["Enter"], ["Space"]], where: "On a card", what: "Open it in the Inspector" },
   { keys: [["-"], ["+"]], where: "On a card", what: "Fold or unfold its branch" },
 ];

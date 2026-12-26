@@ -1,11 +1,11 @@
 /** The canvas's find box. */
 
 import type { MindmapDocument } from "../src/model/schema.js";
-import { nodeBoxes, showNode } from "./canvas.js";
+import { nodeBoxes, showMap, showNode } from "./canvas.js";
 import { byId, shortcutBlocked } from "./dom.js";
 import { matchesQuery, matchingFile } from "./search.js";
 import { updateTabUI } from "./sidebar.js";
-import { nodeById, render, state } from "./state.js";
+import { handoffShown, nodeById, render, state } from "./state.js";
 
 const mapSearch = byId("map-search", HTMLInputElement);
 const mapSearchCount = byId("map-search-count");
@@ -81,6 +81,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
   if (shortcutBlocked(e)) return;
   e.preventDefault();
+  if (handoffShown()) {
+    showMap();
+    render();
+  }
   mapSearch.focus();
   mapSearch.select();
 });

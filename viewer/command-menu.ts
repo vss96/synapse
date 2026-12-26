@@ -1,12 +1,12 @@
 /** The command menu (⌘K): open any session, or do what the buttons do, from the keyboard. */
 
-import { zoomToSelection } from "./canvas.js";
+import { showMap, zoomToSelection } from "./canvas.js";
 import { matchCommands, type Command } from "./command-match.js";
 import { byId, escXml, isTyping } from "./dom.js";
 import { isFinished } from "./session-filter.js";
 import { repoName, worktreeName } from "./session-groups.js";
 import { selectSession } from "./sessions.js";
-import { state } from "./state.js";
+import { handoffShown, render, state } from "./state.js";
 
 const dialog = byId("command-menu", HTMLDialogElement);
 const input = byId("command-input", HTMLInputElement);
@@ -23,6 +23,7 @@ const BUTTONS: ReadonlyArray<{ button: string; label: string; keys?: string; map
   { button: "zoom-focus", label: "Focus the active task", mapOnly: true },
   { button: "zoom-fit", label: "Fit the whole map", keys: "⇧1", mapOnly: true },
   { button: "fold-btn", label: "Fold finished branches, or unfold", mapOnly: true },
+  { button: "style-btn", label: "Switch the map between neurons and cards", mapOnly: true },
   { button: "layout-btn", label: "Switch the centered layout on or off", mapOnly: true },
   { button: "legend-toggle", label: "Show or hide the legend", mapOnly: true },
   { button: "sidebar-toggle", label: "Show or hide the side panel", keys: "]", mapOnly: true },
@@ -47,17 +48,23 @@ function sessionCommands(): Command[] {
     });
 }
 
+function leaveHandoff() {
+  showMap();
+  render();
+}
+
 function actionCommands(): Command[] {
-  const onMap = state.currentDoc !== null && !state.overview;
+  const onMap = state.currentDoc !== null && !state.overview && !state.handoff;
   const buttons = BUTTONS.flatMap(({ button, label, keys, mapOnly }): Command[] => {
     const el = byId(button);
     if ((mapOnly && !onMap) || el.hidden || el.hasAttribute("disabled")) return [];
     return [{ id: button, label, keys, run: () => el.click() }];
   });
+  if (handoffShown()) return [{ id: "show-map", label: "Show the map", run: leaveHandoff }, ...buttons];
   if (!onMap) return buttons;
   const views = [...document.querySelectorAll<HTMLElement>("#view-switcher button")]
-    .filter((el) => el.dataset.mode !== state.viewMode)
-    .map((el): Command => ({ id: `view:${el.dataset.mode}`, label: `View: ${el.title}`, run: () => el.click() }));
+    .filter((el) => !el.hidden && el.dataset.mode !== state.viewMode)
+    .map((el): Command => ({ id: `view:${el.dataset.mode ?? "handoff"}`, label: `View: ${el.title}`, run: () => el.click() }));
   return [...buttons, { id: "zoom-selection", label: "Zoom to the selected card's branch", keys: "⇧2", run: zoomToSelection }, ...views];
 }
 

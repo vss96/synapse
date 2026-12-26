@@ -28,6 +28,7 @@ const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/": { file: path.join(PACKAGE_ROOT, "viewer", "index.html"), type: "text/html; charset=utf-8" },
   "/app.js": { file: path.join(PACKAGE_ROOT, "dist", "web", "app.js"), type: "text/javascript; charset=utf-8" },
+  "/sora.woff2": { file: path.join(PACKAGE_ROOT, "viewer", "fonts", "sora.woff2"), type: "font/woff2" },
   "/logo.png": { file: path.join(PACKAGE_ROOT, "docs", "public", "logo.png"), type: "image/png" },
   "/favicon.png": { file: path.join(PACKAGE_ROOT, "docs", "public", "favicon.png"), type: "image/png" },
 };

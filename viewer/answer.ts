@@ -24,6 +24,19 @@ export type AnswerStatus =
   /** Nobody is waiting. */
   | "idle";
 
+/** What an answer box says about itself. */
+export const ANSWER_NOTES: Record<AnswerStatus, string> = {
+  open: "The agent is waiting for your answer.",
+  resend: "Your earlier answer did not reach the agent. It's waiting again, so you can send it now.",
+  sending: "Sending…",
+  sent: "Sent. Waiting for the agent to collect it.",
+  unknown: "Sent, but the viewer server is out of reach, so whether the agent collected it isn't known.",
+  delivered: "Delivered to the agent.",
+  missed: "Your answer did not reach the agent: it stopped waiting before collecting it.",
+  taken: "An answer to this question has already been sent.",
+  idle: "No agent is waiting for an answer now, so this can't be sent. Your text is still here.",
+};
+
 interface Reply {
   draft: string;
   /** The question your answer went to. */
@@ -93,6 +106,12 @@ export function answerStatus(mindmapId: string, nodeId: string): AnswerStatus {
   if (view?.state === "sent" || (view?.state === "delivered" && reply?.draft)) return "taken";
   return "idle";
 }
+
+/** The question an answer would go to, in the agent's words. What's on screen must be this one, which can reach the page before the session it's in does. */
+export const askedOf = (mindmapId: string, nodeId: string): string | undefined => {
+  const view = questionOn(mindmapId, nodeId);
+  return view?.state === "open" ? view.text : undefined;
+};
 
 export const draftOf = (mindmapId: string, nodeId: string): string => replies.get(replyKey(mindmapId, nodeId))?.draft ?? "";
 

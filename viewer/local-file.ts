@@ -65,6 +65,18 @@ const isActivity = (value: unknown): boolean =>
   (value.status === undefined || (isString(value.status) && isTaskStatus(value.status))) &&
   (value.removedIds === undefined || (Array.isArray(value.removedIds) && value.removedIds.every(isString)));
 
+const isOptionalString = (value: unknown): boolean => value === undefined || isString(value);
+
+const isHandoffItem = (value: unknown, name: "text" | "path"): boolean =>
+  isObject(value) && isString(value[name]) && [value.detail, value.insteadOf, value.nodeId, value.why].every(isOptionalString);
+
+function isHandoff(value: unknown): boolean {
+  if (!isObject(value) || !isTimestamp(value.writtenAt) || !isString(value.outcome)) return false;
+  const { toSettle, choices, readFirst, startedSince } = value;
+  if (startedSince !== undefined && !(Array.isArray(startedSince) && startedSince.every(isString))) return false;
+  return [toSettle, choices].every((items) => Array.isArray(items) && items.every((i) => isHandoffItem(i, "text"))) && Array.isArray(readFirst) && readFirst.every((i) => isHandoffItem(i, "path"));
+}
+
 /** Everything `MindmapDocument` promises, except that an edit's `changes` may still be missing. */
 function isStoredDocument(value: unknown): value is MindmapDocument {
   if (!isObject(value) || !isString(value.id) || !isString(value.title) || !isObject(value.nodes)) return false;
@@ -72,6 +84,7 @@ function isStoredDocument(value: unknown): value is MindmapDocument {
   const { nodes, links, activityLog } = value;
   if (!Array.isArray(links) || !Array.isArray(activityLog) || !activityLog.every(isActivity)) return false;
   if (!links.every((l) => isLink(l, nodes))) return false;
+  if (value.handoff !== undefined && !isHandoff(value.handoff)) return false;
   return Object.entries(nodes).every(([id, node]) => isNode(node, id)) && isTree(nodes);
 }
 

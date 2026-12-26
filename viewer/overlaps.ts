@@ -15,9 +15,9 @@ export interface Overlap {
   files: string[];
 }
 
-/** Whether a session's changes are still in play: not archived or finished, and changed in the last day. */
+/** Whether a session's changes are still in play: not archived, and changed in the last day. A finished one's may not be merged yet. */
 const takesPart = (s: MindmapListItem, nowMs: number): boolean =>
-  !s.archivedAt && !isFinished(s) && nowMs - new Date(s.updatedAt).getTime() <= COMPARED_WITHIN_MS;
+  !s.archivedAt && nowMs - new Date(s.updatedAt).getTime() <= COMPARED_WITHIN_MS;
 
 interface Change {
   session: MindmapListItem;
@@ -33,6 +33,9 @@ interface Change {
  * In one working tree the watcher and a git sync can't tell whose edit they found (the watcher gives it to
  * whichever session a tool changed last, a sync to whoever asked), so there a file counts only if both
  * agents logged it. In separate worktrees, what was auto-detected in one was changed there, and counts.
+ *
+ * A finished session's changes count only against another worktree's: whoever edits the file next in the
+ * same tree starts from them, so there's nothing left to conflict.
  */
 export function findOverlaps(items: readonly MindmapListItem[], nowMs: number): Map<string, Overlap[]> {
   /** Who changed each file, by repository and then path. */
@@ -57,7 +60,8 @@ export function findOverlaps(items: readonly MindmapListItem[], nowMs: number): 
         return;
       }
       for (const earlier of others) {
-        if (earlier.session.id === session.id || (earlier.root === root && !(logged && earlier.logged))) continue;
+        if (earlier.session.id === session.id) continue;
+        if (earlier.root === root && (!(logged && earlier.logged) || isFinished(session) || isFinished(earlier.session))) continue;
         for (const [a, b] of [[session.id, earlier.session.id], [earlier.session.id, session.id]] as const) {
           const withOthers = sharedBy.get(a) ?? new Map<string, Set<string>>();
           sharedBy.set(a, withOthers);

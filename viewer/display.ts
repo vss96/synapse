@@ -2,8 +2,9 @@
 
 import { CHANGE_KINDS as KIND_ORDER, isChangeKind, type ChangeKind, type FileAction, type NodeType, type TaskStatus } from "../src/model/kinds.js";
 import { touchChanges } from "../src/model/file-stats.js";
-import type { CodeChange, MindmapNode } from "../src/model/schema.js";
+import type { CodeChange, HandoffCounts, MindmapNode } from "../src/model/schema.js";
 import { escXml } from "./dom.js";
+import { miniCell } from "./mini-cell.js";
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   planned: "○ Planned",
@@ -14,9 +15,9 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
 
 /** Just the status's glyph, for lists where the word on every row would drown out the labels. */
 export function statusIconHtml(status: TaskStatus): string {
-  const [glyph = "", ...words] = STATUS_LABELS[status].split(" ");
-  const name = words.join(" ");
-  return `<span class="status-icon ${toneClass(status)}" role="img" aria-label="${name}" title="${name}">${glyph}</span>`;
+  const [, ...words] = STATUS_LABELS[status].split(" ");
+  const look = status === "blocked" ? "hot" : status === "in_progress" ? "now" : status === "completed" ? "done" : "next";
+  return miniCell(look, status, words.join(" "), "status-icon");
 }
 
 export const TYPE_BADGES: Partial<Record<NodeType, string>> = {
@@ -74,4 +75,11 @@ export function tallyHtml(changes: readonly CodeChange[]): string {
 export function fileCountText(logged: number, total: number): string {
   const auto = total - logged;
   return `${logged} file${logged === 1 ? "" : "s"}${auto > 0 ? ` · ${auto} auto` : ""}`;
+}
+
+/** What a finished session left for you, for its row. Risks it noted weren't put to you as something to settle. */
+export function handoffText({ written, settle, notes }: HandoffCounts): string {
+  const some = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+  if (written) return `${some(settle, "thing")} to settle`;
+  return `Left ${[settle ? some(settle, "risk") : "", notes ? some(notes, "note") : ""].filter(Boolean).join(" and ")}`;
 }

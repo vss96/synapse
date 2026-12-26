@@ -87,7 +87,7 @@ document.addEventListener("keydown", (e) => {
   // Keys belong to an open dialog: Esc there closes the dialog, not the panels behind it.
   if (document.querySelector("dialog[open]")) return;
   const typing = isTyping(e.target);
-  if (e.key === "]" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+  if (e.key === "]" && !typing && !state.handoff && !e.metaKey && !e.ctrlKey && !e.altKey) {
     toggleSidebar();
   } else if (e.key === "Escape" && document.body.classList.contains("sessions-open")) {
     closeDrawer();

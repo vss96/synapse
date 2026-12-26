@@ -1,6 +1,6 @@
 /**
  * Desktop notifications, for when the viewer's tab isn't in front: an agent got blocked or finished.
- * Off until someone turns them on with the bell, which is when the browser asks for permission.
+ * Off until someone turns them on with the button, which is when the browser asks for permission.
  */
 
 import { byId } from "./dom.js";
@@ -18,7 +18,7 @@ let enabled = remembered(KEY) === "1" && api()?.permission === "granted";
 function update() {
   bell.hidden = api() === undefined;
   bell.setAttribute("aria-pressed", String(enabled));
-  bell.textContent = enabled ? "🔔" : "🔕";
+  bell.textContent = enabled ? "Notifying you" : "Notify me";
   bell.title = enabled ? "Desktop notifications are on: click to turn them off" : "Notify me on the desktop when an agent is blocked or finishes";
 }
 
@@ -37,9 +37,9 @@ async function toggle() {
     setEnabled(true);
     toast("You'll get a desktop notification when an agent is blocked or finishes while this tab is in the background");
   } else if (permission === "denied") {
-    toast("Notifications are blocked for this page. Allow them in your browser's site settings, then click the bell again.", { error: true });
+    toast("Notifications are blocked for this page. Allow them in your browser's site settings, then click the button again.", { error: true });
   }
-  // Otherwise the prompt was dismissed without an answer: they stay off, and the bell can ask again.
+  // Otherwise the prompt was dismissed without an answer: they stay off, and the button can ask again.
 }
 
 /** Permission taken away in the browser's site settings turns them off here too. */

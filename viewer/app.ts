@@ -8,18 +8,22 @@ import { setViewMode, showNode } from "./canvas.js";
 import { saveCollapsed } from "./collapse.js";
 import "./command-menu.js";
 import { CHANGE_KINDS, fileCountText, toneClass } from "./display.js";
-import { byId, errorMessage, serverJson, shortcutBlocked } from "./dom.js";
+import { byId, errorMessage, serverJson, setHtml, shortcutBlocked } from "./dom.js";
 import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
+import { hueOf } from "./hue.js";
+import { progressBeads } from "./mini-cell.js";
 import { readMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
+import { openFolded, quietBranches } from "./neuron-render.js";
 import { notify } from "./notify.js";
 import { overlapNotesStale } from "./overlap-view.js";
+import { renderHandoff } from "./handoff.js";
 import { renderOverview } from "./overview.js";
 import { applyToSessions, fetchMindmapById, init, leaveDeletedSession, leaveSession, loadMindmap, onSessionsChange, openLocalFile, reloadSessions, renderSessions, selectSession, type ViewerEvent } from "./sessions.js";
 import "./shortcuts.js";
 import { renderSidebar, updateTabUI } from "./sidebar.js";
-import { onRender, render, state, unseenCards } from "./state.js";
+import { handoffShown, onRender, render, state, unseenCards } from "./state.js";
 import { markAllSeen, onSeenElsewhere } from "./seen-store.js";
 import { onViewedElsewhere } from "./viewed-store.js";
 import { openSidebar } from "./panels.js";
@@ -42,27 +46,27 @@ function updateTabTitle() {
   document.title = tabTitle(base, state.sessions);
 }
 
-/** Names the open session in the header and on the browser tab. */
+/** Names the open session over the side panel, in its color, and on the browser tab. */
 function updateSessionName(doc: MindmapDocument | null) {
   const name = byId("session-name");
-  const text = state.overview ? "Overview: every session" : (doc?.title ?? "");
+  const text = doc?.title ?? "";
   name.textContent = text;
   name.title = text;
+  byId("sidebar").className = doc ? `hue-${hueOf(doc.id)}` : "";
   updateTabTitle();
   const badge = byId("local-badge");
   badge.hidden = !state.localFile || state.overview;
   badge.title = state.localFile ? `${state.localFile}, opened from disk. It isn't live and isn't in the session list.` : "";
 }
 
-function updateHeaderProgress(doc: MindmapDocument | null) {
+function updateProgress(doc: MindmapDocument | null) {
   const wrap = byId("progress-summary");
-  const fill = byId("progress-bar-fill");
   const txt = byId("progress-text");
   const filesTabBtn = byId("tab-files-btn");
 
   // The overview is about every session, so one session's progress would mislead there.
   if (!doc || state.overview) {
-    wrap.style.display = "none";
+    wrap.hidden = true;
     filesTabBtn.textContent = "Changes (0)";
     return;
   }
@@ -73,10 +77,10 @@ function updateHeaderProgress(doc: MindmapDocument | null) {
   const logged = files.filter((f) => !f.autoDetected).length;
   const changed = files.filter((f) => f.touch.action !== "read");
   const changedAuto = changed.filter((f) => f.autoDetected).length;
-  wrap.style.display = "flex";
-  const pct = tasks.length > 0 ? Math.round((completed.length / tasks.length) * 100) : 0;
-  fill.style.width = `${pct}%`;
-  txt.textContent = `${completed.length}/${tasks.length} tasks (${pct}%) · ${fileCountText(logged, files.length)}`;
+  wrap.hidden = false;
+  const at = tasks.some((n) => n.status === "blocked") ? "hot" : tasks.some((n) => n.status === "in_progress") ? "now" : null;
+  setHtml(byId("progress-beads"), progressBeads({ total: tasks.length, done: completed.length, at }));
+  txt.textContent = `${tasks.length ? `${completed.length} of ${tasks.length} steps` : "No steps yet"} · ${fileCountText(logged, files.length)}`;
   filesTabBtn.textContent = `Changes (${changed.length - changedAuto}${changedAuto ? ` +${changedAuto}` : ""})`;
   filesTabBtn.title = `${changed.length - changedAuto} logged by an agent, ${changedAuto} auto-detected`;
 }
@@ -143,6 +147,9 @@ setInterval(() => {
 foldBtn.onclick = () => {
   const doc = state.currentDoc;
   if (!doc) return;
+  // The neuron map mustn't fold a quiet branch by itself right after you unfold it.
+  state.collapsed.forEach(openFolded);
+  if (state.collapsed.size > 0) quietBranches().forEach(openFolded);
   state.collapsed = new Set(state.collapsed.size > 0 ? [] : finishedBranches(doc));
   saveCollapsed();
   render();
@@ -152,11 +159,13 @@ onRender(() => {
   const doc = state.currentDoc;
   document.body.classList.toggle("no-session", !doc);
   document.body.classList.toggle("overview-open", state.overview);
+  document.body.classList.toggle("handoff-open", handoffShown());
   renderOverview();
+  renderHandoff();
   syncGitBtn.disabled = !state.currentId;
   legend.dataset.view = state.viewMode;
   updateSessionName(doc);
-  updateHeaderProgress(doc);
+  updateProgress(doc);
   renderTimeline();
   renderSidebar(doc);
   renderMap(doc);
@@ -246,7 +255,7 @@ function connectSSE() {
 
   es.onopen = () => {
     indicator.classList.remove("offline");
-    liveText.textContent = "Live";
+    liveText.textContent = "";
   };
 
   // The first "connected" is covered by init(); a later one means events may have been missed.
@@ -264,6 +273,7 @@ function connectSSE() {
       if (payload.type === "questions") {
         setQuestions(payload.id, payload.questions);
         if (payload.id === state.currentDoc?.id) render();
+        else renderOverview(); // its answer boxes
         return;
       }
       if (payload.type === "mindmap_updated") announce(payload);

@@ -23,13 +23,13 @@ import ViewerArchitectureDiagram from '../diagrams/ViewerArchitectureDiagram.vue
 | `GET /` | The viewer page (`viewer/index.html`) |
 | `GET /app.js` | The bundled viewer script |
 | `GET /logo.png`, `GET /favicon.png` | Images |
-| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `blockedTask`, `blockedNote`, `lastActivity`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths`, `detectedPaths` and `checkout` (the [files it changed](#comparing-sessions-files)), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
+| `GET /api/mindmaps` | `{ mindmaps, unreadable }`. `mindmaps` is the session list, newest first: `id`, `title`, `workspacePath`, `repoPath`, `updatedAt`, `createdAt`, `nodeCount`, `completedTasks`, `totalTasks`, `blockedTasks`, `activeTask`, `blockedTask`, `blockedNote`, `lastActivity`, `fileCount`, `loggedFileCount` (the files an agent logged), `searchText` (node labels and notes, cut to about 8,000 characters), `changedPaths`, `detectedPaths` and `checkout` (the [files it changed](#comparing-sessions-files)), `handoff` for a finished session that left something (`written`, and how many things to `settle` and other `notes`), and `archivedAt` when the session is archived. `unreadable` lists files that can't be read, as `{ id, error }` |
 | `GET /api/mindmaps/:id` | One full mindmap document, `404` if the ID is invalid or missing, or `500` if it can't be read |
 | `DELETE /api/mindmaps/:id` | Deletes a mindmap and returns `{ id, deleted: true }`, or `404` if the ID is invalid or there's no such mindmap |
 | `POST /api/sync-git` | Body `{ "mindmapId": "…", "workspacePath"?: "…" }`. Runs [git sync](#git-sync) and returns `{ synced, mindmap }` |
 | `POST /api/archive` | Body `{ "mindmapId": "…", "archived": true \| false }`. Archives or restores a session without changing its `updatedAt`, and returns `{ id, archivedAt }` (`null` once restored) |
 | `POST /api/answer` | Body `{ "mindmapId": "…", "nodeId": "…", "questionId": "…", "answer": "…" }`. Stores the user's answer (up to 10,000 characters) for a waiting agent and returns `{ sent: true }`, or `409` if already answered or nobody is waiting any more |
-| `GET /events` | SSE stream of events with a `type` and a `timestamp`: `connected`, `mindmap_updated` with `id` and `item` (the session's entry in the list), `mindmap_unreadable` with `id` and `error`, `mindmap_deleted` with `id`, and `questions` with `id` and `questions` (a map of `nodeId` to `{ id, state, previous? }`). Newly connected clients also receive the current `questions` snapshot immediately after `connected` |
+| `GET /events` | SSE stream of events with a `type` and a `timestamp`: `connected`, `mindmap_updated` with `id` and `item` (the session's entry in the list), `mindmap_unreadable` with `id` and `error`, `mindmap_deleted` with `id`, and `questions` with `id` and `questions` (a map of `nodeId` to `{ id, text, state, previous? }`). Newly connected clients also receive the current `questions` snapshot immediately after `connected` |
 
 All routes return `403` unless the `Host` header is `localhost`, `127.0.0.1`, or `[::1]` on the viewer's port. This protects against DNS rebinding. The `POST` and `DELETE` routes reject a cross-origin `Origin` with `403`. All three `POST` routes require `Content-Type: application/json` (`415`), enforce a 100,000-character body limit (`413`), and validate their JSON payloads (`400`). `POST /api/sync-git` also needs a `workspacePath`, either from the mindmap or from the request body.
 
@@ -43,7 +43,7 @@ The agent doesn't have to log every file by hand. Two mechanisms attach changed 
 
 ### Git sync
 
-Git sync runs when the agent calls `sync_git_status` or when you click **⎇ Sync Git** in the viewer. It runs `git status --porcelain -z` and `git diff --numstat -z HEAD` in the workspace and attaches each changed file to the active task:
+Git sync runs when the agent calls `sync_git_status` or when you click **Sync Git** in the viewer. It runs `git status --porcelain -z` and `git diff --numstat -z HEAD` in the workspace and attaches each changed file to the active task:
 
 | Git status | Action recorded |
 |---|---|
@@ -158,7 +158,7 @@ A mindmap with a `workspacePath` in a git repository also has `repoPath`, the re
 
 It's optional. It's absent outside a repository and on mindmaps saved before it existed. For those, the viewer asks git when it lists a session it has to compare, once per workspace, without writing to the file. If git can't say, as for a deleted folder, the browser guesses from `workspacePath` and `repoPath`.
 
-An archived session also has `archivedAt`, the time it was archived in the viewer.
+Once the agent has called [`write_handoff`](../reference/tools#write-handoff), the mindmap has `handoff`: `writtenAt`, `outcome`, `toSettle`, `choices` and `readFirst`. An archived session also has `archivedAt`, the time it was archived in the viewer.
 
 IDs are generated: `mm_…` for mindmaps, `n_…` for nodes, `l_…` for links, and `q_…` for questions. The root node is always `root`.
 

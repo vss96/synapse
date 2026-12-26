@@ -73,7 +73,8 @@ export function subtree(doc: MindmapDocument, node: MindmapNode): MindmapNode[] 
   })];
 }
 
-function isHldBranchNode(doc: MindmapDocument, node: MindmapNode) {
+/** Whether a node is part of the mental model: a concept, or something recorded under one. */
+export function isHldBranchNode(doc: MindmapDocument, node: MindmapNode) {
   let cur: MindmapNode | undefined = node;
   while (cur) {
     if (isConceptType(cur.type)) return true;
@@ -105,7 +106,7 @@ function belongsToView(doc: MindmapDocument, node: MindmapNode, mode: ViewMode) 
  * What a view draws: the nodes that belong to it, plus the ancestors that connect them to the root. So
  * a decision recorded under a task shows in the HLD view, and a task nested in a component in the plan.
  */
-function nodesInView(doc: MindmapDocument, mode: ViewMode): { drawn: Set<NodeId>; context: Set<NodeId> } {
+export function nodesInView(doc: MindmapDocument, mode: ViewMode): { drawn: Set<NodeId>; context: Set<NodeId> } {
   const own = Object.values(doc.nodes).filter((n) => belongsToView(doc, n, mode));
   const drawn = new Set(own.map((n) => n.id));
   const context = new Set<NodeId>();
@@ -119,7 +120,7 @@ function nodesInView(doc: MindmapDocument, mode: ViewMode): { drawn: Set<NodeId>
 }
 
 /** The children drawn under a node, plan before HLD so the mental model doesn't split the plan. */
-function drawnChildren(doc: MindmapDocument, node: MindmapNode, drawn: ReadonlySet<NodeId>): MindmapNode[] {
+export function drawnChildren(doc: MindmapDocument, node: MindmapNode, drawn: ReadonlySet<NodeId>): MindmapNode[] {
   const shown = node.children.flatMap((cid) => {
     const child = doc.nodes[cid];
     return child && drawn.has(cid) ? [child] : [];

@@ -38,7 +38,7 @@ See the full execution plan and the architectural mental model side-by-side in a
 
 ![Split View – Plan + HLD](docs/screenshots/split-view.png)
 
-Running several agents at once? Click **⊞ Overview** (or press **o**) for a board of every session, in lanes for what needs you, what's working, what's waiting and what's done. When an agent gets blocked in a session you aren't looking at, the viewer tells you. Come back to a session and **Catch up** steps through every card the agent changed since you last looked.
+Running several agents at once? Click **Overview** (or press **o**) for a board of every session, in lanes for what needs you, what's working, what's waiting and what's done. When an agent gets blocked in a session you aren't looking at, the viewer tells you. Come back to a session and **Catch up** steps through every card the agent changed since you last looked.
 
 ### 3. Plan & Tasks View + Changes Tab
 The **Changes** tab shows what kind of change the agent made in each file (added, modified, fixed, refactored, renamed, removed, tested). Pick a kind to highlight every plan task and HLD component with that kind of change:
@@ -58,7 +58,7 @@ Sessions are grouped by repository (with pinned sessions at the top). Hover over
 ### 6. Overview Board & Peek
 See every agent at once across **Needs you**, **Working**, **Waiting**, and **Done** lanes, with warnings when two sessions changed the same file. Press **Space** on a card to peek at its next steps and recent activity without leaving the board:
 
-![Overview board with lanes, overlap warnings, and the Peek panel open](docs/screenshots/overview-board.png)
+![Overview board with a question to answer, and two sessions joined by the files they share](docs/screenshots/overview-board.png)
 
 ### 7. Answering a Waiting Agent
 When an agent calls `wait_for_answer`, the task turns **blocked** with its question and the Inspector shows **Your answer**. Send your reply straight back to the waiting agent with **Send** (or **⌘↵** / **Ctrl+Enter**):
@@ -77,6 +77,7 @@ When an agent calls `wait_for_answer`, the task turns **blocked** with its quest
 | `unlink_nodes` | Remove links by `linkId`, or by `from` + `to` + optional `label` |
 | `update_plan_status` | Mark a task node `planned`, `in_progress`, `completed`, or `blocked`, and optionally start `nextNodeId` |
 | `wait_for_answer` | Ask the user a question and wait for them to answer it in the viewer |
+| `write_handoff` | Leave the user what to settle before merging, what was chosen without asking, and which files to read first |
 | `log_file_touch` | Attach a touched file (`path`, `action` incl. `rename` + `previousPath`, `lines`, `summary`) and symbol-level `changes` (`add`, `modify`, `fix`, `refactor`, `rename`, `remove`, `test`) to the active task or component node |
 | `sync_git_status` | Inspect `git status` & `git diff` in the workspace and auto-attach changed files (including staged renames) to the mindmap |
 | `get_plan_summary` | Render a Markdown dashboard of task progress (%), HLD concept count, and all touched files |
@@ -124,4 +125,4 @@ bun run docs:dev      # docs site
 
 ## License
 
-[MIT](LICENSE). The logo is a public-domain NIAID illustration; see [docs/public/LOGO-CREDITS.md](docs/public/LOGO-CREDITS.md).
+[MIT](LICENSE). The logo is a public-domain NIAID illustration; see [docs/public/LOGO-CREDITS.md](docs/public/LOGO-CREDITS.md). The viewer's font is [Sora](https://github.com/sora-xor/sora-font), under the [SIL Open Font License](viewer/fonts/OFL.txt).

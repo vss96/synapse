@@ -18,11 +18,11 @@ let count = 0;
 /** A task an agent is waiting on, with an answer typed. */
 function waiting() {
   const mindmap = `mm_a${count++}`;
-  setQuestions(mindmap, { step: { id: "q_1", state: "open" } });
+  setQuestions(mindmap, { step: { id: "q_1", text: "Which key?", state: "open" } });
   setDraft(mindmap, "step", "Use staging");
   const status = () => answerStatus(mindmap, "step");
   const tell = (state: "open" | "sent" | "delivered" | "missed", id = "q_1", previous?: string) =>
-    setQuestions(mindmap, { step: { id, state, previous } });
+    setQuestions(mindmap, { step: { id, text: "Which key?", state, previous } });
   return { mindmap, status, tell };
 }
 

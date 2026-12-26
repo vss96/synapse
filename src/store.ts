@@ -7,9 +7,11 @@ import { errorCode } from "./errors.js";
 import { printablePath } from "./model/printable-path.js";
 import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
-import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
-import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
+import { isFinished } from "./model/file-touch.js";
+import { handoffCounts } from "./model/handoff.js";
+import { boardSteps, latestWithStatus, tasksInOrder } from "./model/board-steps.js";
+import { MAX_QUESTION_LENGTH, MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
 
 /** Where mindmaps are stored: $SYNAPSE_DATA_DIR, or ~/.synapse/data (shared by the MCP server and the viewer). */
 export function getDataDir(): string {
@@ -38,6 +40,8 @@ const MAX_ACTIVITY = 100;
  */
 export function recordActivity(doc: MindmapDocument, message: string, extra?: { nodeId?: NodeId; file?: string; status?: TaskStatus; removedIds?: NodeId[] }): void {
   doc.activityLog.unshift({ timestamp: now(), message, ...extra });
+  const { handoff } = doc;
+  if (handoff && extra?.nodeId && extra.status === "in_progress") handoff.startedSince = [...new Set([...(handoff.startedSince ?? []), extra.nodeId])];
   if (doc.activityLog.length <= MAX_ACTIVITY) return;
   const oldestFileEvent = doc.activityLog.map(isFileEvent).lastIndexOf(true);
   doc.activityLog.splice(oldestFileEvent === -1 ? MAX_ACTIVITY : oldestFileEvent, 1);
@@ -271,18 +275,14 @@ export async function workspaceClaim(workspacePath: string): Promise<MindmapId |
 
 /** Every page gets this text for every session, so it's bounded. Most maps fit well within it. */
 const MAX_SEARCH_TEXT = 8000;
-/** The overview shows a line or two of a blocked task's notes and of the latest activity. */
+/** The overview shows a line or two of the latest activity. */
 const MAX_PREVIEW_TEXT = 240;
 
-const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW_TEXT ? `${text.slice(0, MAX_PREVIEW_TEXT - 1)}…` : text);
+const preview = (text: string | undefined, max = MAX_PREVIEW_TEXT) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** The most recently updated task with this status. */
-const latestWithStatus = (tasks: readonly TaskNode[], status: TaskStatus) =>
-  tasks.filter((n) => n.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-
-/** The paths a session under way changed, and where they are: what it takes to compare it with others. */
+/** The paths a session changed, and where they are: what it takes to compare it with others. A finished one's may not be merged yet. */
 function comparison(doc: MindmapDocument, nodes: MindmapDocument["nodes"][NodeId][]): Pick<MindmapListItem, "changedPaths" | "detectedPaths" | "checkout"> {
-  if (doc.archivedAt || isFinished(doc)) return {};
+  if (doc.archivedAt) return {};
   const paths = changedPaths(nodes, doc.workspacePath, doc.checkout);
   return paths.changedPaths || paths.detectedPaths ? { ...paths, checkout: doc.checkout } : {};
 }
@@ -291,8 +291,10 @@ function summarize(doc: MindmapDocument): MindmapListItem {
   const nodes = Object.values(doc.nodes);
   const tasks = nodes.filter(isTask);
   const files = [...aggregateFiles(nodes).values()];
-  const activeTask = latestWithStatus(tasks, "in_progress");
-  const blockedTask = latestWithStatus(tasks, "blocked");
+  // In the plan's order, as in boardSteps: the question shown and the task it's answered on must be the same one.
+  const ordered = tasksInOrder(doc);
+  const activeTask = latestWithStatus(ordered, "in_progress");
+  const blockedTask = latestWithStatus(ordered, "blocked");
   return {
     id: doc.id,
     title: doc.title,
@@ -307,7 +309,9 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     blockedTasks: tasks.filter((n) => n.status === "blocked").length,
     activeTask: activeTask?.label,
     blockedTask: blockedTask?.label,
-    blockedNote: preview(blockedTask?.notes),
+    blockedNote: preview(blockedTask?.notes, MAX_QUESTION_LENGTH),
+    steps: boardSteps(doc),
+    handoff: isFinished(doc) ? handoffCounts(doc) : undefined,
     lastActivity: preview(doc.activityLog[0]?.message),
     fileCount: files.length,
     loggedFileCount: files.filter((f) => !f.autoDetected).length,
