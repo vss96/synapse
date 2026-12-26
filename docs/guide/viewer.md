@@ -108,7 +108,7 @@ Use the view switcher beside the find box to pick what the canvas shows:
 
 | View | Shows |
 |---|---|
-| **Split** | The plan, with the code mental model below it (beside it when the map is drawn as [cards](#the-map-as-cards)) |
+| **Split** | The plan, with the code mental model below it (beside it when the map is drawn as [cards](#the-map-as-cards) with **↔ Centered** on) |
 | **Plan** | The plan: tasks, their statuses, and the files attached to them |
 | **Code** | The code mental model (HLD), or architecture: components, data flows, decisions, hypotheses, and risks, with their labeled flow links |
 
