@@ -523,7 +523,7 @@ svgEl.addEventListener("mouseover", (e) => {
 svgEl.addEventListener("mouseleave", () => traceLink(null));
 
 /** Move keyboard focus to a card, selecting it and bringing it into view. */
-function focusCard(id: string) {
+export function focusCard(id: string): void {
   showNode(id);
   const card = svgEl.querySelector<SVGGElement>(`[data-focus="node:${CSS.escape(id)}"]`);
   card?.focus({ preventScroll: true });

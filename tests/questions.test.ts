@@ -59,7 +59,7 @@ describe("questions for the user", () => {
     expect(await send(id, question, answer)).toBe("sent");
     expect(await call).toEqual({ outcome: "answered", answer });
     expect((await task(id)).status).toBe("in_progress");
-    expect(questionViews(id).step).toEqual({ id: question, state: "delivered" });
+    expect(questionViews(id).step).toEqual({ id: question, text: "Which key?", state: "delivered" });
     expect((await store.load(id))?.activityLog[0]?.message).toContain("Your answer reached the agent");
   });
 
@@ -81,7 +81,7 @@ describe("questions for the user", () => {
     const { updatedAt } = (await store.load(id)) ?? {};
     await Bun.sleep(20);
     expect(await wait(id, { waitMs: 50 })).toEqual({ outcome: "waiting" });
-    expect(questionViews(id).step).toEqual({ id: question, state: "open" });
+    expect(questionViews(id).step).toEqual({ id: question, text: "Which key?", state: "open" });
     expect((await store.load(id))?.updatedAt).toBe(updatedAt);
     // Sent in the gap: the next call collects it.
     expect(await send(id, question)).toBe("sent");
@@ -115,7 +115,7 @@ describe("questions for the user", () => {
     expect(questionViews(id).step?.state).toBe("missed");
     expect((await task(id)).status).toBe("blocked");
     expect(await wait(id)).toEqual({ outcome: "answered", answer: "staging" });
-    expect(questionViews(id).step).toEqual({ id: question, state: "delivered" });
+    expect(questionViews(id).step).toEqual({ id: question, text: "Which key?", state: "delivered" });
   });
 
   it("doesn't give an answer kept for one question to another", async () => {

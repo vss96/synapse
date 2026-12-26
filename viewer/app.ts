@@ -15,7 +15,7 @@ import { hueOf } from "./hue.js";
 import { progressBeads } from "./mini-cell.js";
 import { readMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
-import { openFolded } from "./neuron-render.js";
+import { openFolded, quietBranches } from "./neuron-render.js";
 import { notify } from "./notify.js";
 import { overlapNotesStale } from "./overlap-view.js";
 import { renderHandoff } from "./handoff.js";
@@ -149,6 +149,7 @@ foldBtn.onclick = () => {
   if (!doc) return;
   // The neuron map mustn't fold a quiet branch by itself right after you unfold it.
   state.collapsed.forEach(openFolded);
+  if (state.collapsed.size > 0) quietBranches().forEach(openFolded);
   state.collapsed = new Set(state.collapsed.size > 0 ? [] : finishedBranches(doc));
   saveCollapsed();
   render();

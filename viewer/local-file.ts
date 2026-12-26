@@ -72,7 +72,8 @@ const isHandoffItem = (value: unknown, name: "text" | "path"): boolean =>
 
 function isHandoff(value: unknown): boolean {
   if (!isObject(value) || !isTimestamp(value.writtenAt) || !isString(value.outcome)) return false;
-  const { toSettle, choices, readFirst } = value;
+  const { toSettle, choices, readFirst, startedSince } = value;
+  if (startedSince !== undefined && !(Array.isArray(startedSince) && startedSince.every(isString))) return false;
   return [toSettle, choices].every((items) => Array.isArray(items) && items.every((i) => isHandoffItem(i, "text"))) && Array.isArray(readFirst) && readFirst.every((i) => isHandoffItem(i, "path"));
 }
 

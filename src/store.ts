@@ -40,6 +40,8 @@ const MAX_ACTIVITY = 100;
  */
 export function recordActivity(doc: MindmapDocument, message: string, extra?: { nodeId?: NodeId; file?: string; status?: TaskStatus; removedIds?: NodeId[] }): void {
   doc.activityLog.unshift({ timestamp: now(), message, ...extra });
+  const { handoff } = doc;
+  if (handoff && extra?.nodeId && extra.status === "in_progress") handoff.startedSince = [...new Set([...(handoff.startedSince ?? []), extra.nodeId])];
   if (doc.activityLog.length <= MAX_ACTIVITY) return;
   const oldestFileEvent = doc.activityLog.map(isFileEvent).lastIndexOf(true);
   doc.activityLog.splice(oldestFileEvent === -1 ? MAX_ACTIVITY : oldestFileEvent, 1);

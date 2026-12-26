@@ -107,6 +107,12 @@ export function answerStatus(mindmapId: string, nodeId: string): AnswerStatus {
   return "idle";
 }
 
+/** The question an answer would go to, in the agent's words. What's on screen must be this one, which can reach the page before the session it's in does. */
+export const askedOf = (mindmapId: string, nodeId: string): string | undefined => {
+  const view = questionOn(mindmapId, nodeId);
+  return view?.state === "open" ? view.text : undefined;
+};
+
 export const draftOf = (mindmapId: string, nodeId: string): string => replies.get(replyKey(mindmapId, nodeId))?.draft ?? "";
 
 export const problemOf = (mindmapId: string, nodeId: string): string | undefined => replies.get(replyKey(mindmapId, nodeId))?.problem;

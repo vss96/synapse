@@ -528,6 +528,7 @@ describe("MCP tools integration", () => {
     assert.match(doc.activityLog[0]?.message ?? "", /1 to settle/);
     assert.match(await ok("get_plan_summary", base), /To settle: 3 tests fail/);
     assert.match(await fails("write_handoff", { ...base, ...handoff, toSettle: [{ text: "?", nodeId: "nope" }] }), /nope/);
+    assert.match(await fails("write_handoff", { ...base, ...handoff, toSettle: [{ text: "?", nodeId: "toString" }] }), /not found/);
     assert.match(await fails("write_handoff", { ...base, outcome: "Done", toSettle: [] }), /Invalid input/);
     const listed = (await store.list()).mindmaps.find((m) => m.id === created.mindmapId);
     assert.deepEqual(listed?.handoff, { written: true, settle: 1, notes: 0 });

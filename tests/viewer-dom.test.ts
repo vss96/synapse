@@ -253,6 +253,19 @@ describe("viewer page", () => {
       expect(page.document.querySelector(".sidebar-tab.active")?.getAttribute("data-tab")).toBe("files");
     });
 
+    it("lists the files when all of them were deleted", async () => {
+      const doc = finished("mm_one");
+      delete doc.handoff;
+      doc.nodes[NodeId.parse("mm_one_step")]?.files.push({ path: "src/old.ts", action: "delete", changes: [], timestamp: now() });
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      expect(text(page)).toContain("1 file: old.ts");
+      expect(text(page)).not.toContain("no changed files");
+      expect(page.document.querySelector("#handoff [data-all-changes]")).not.toBeNull();
+      page.click("#handoff [data-show-node]");
+      expect(page.document.activeElement?.getAttribute("data-node-id")).toBe("mm_one_step");
+    });
+
     it("copies a prompt for another agent", async () => {
       const page = openViewer({ docs: [finished("mm_one")] });
       let copied = "";
@@ -1474,6 +1487,22 @@ describe("viewer page", () => {
       expect(page.document.querySelectorAll(".node-group").length).toBe(4);
     });
 
+    it("opens the branches it folded by itself along with yours, on Unfold", async () => {
+      const doc = plan("mm_one");
+      for (const id of ["api", "store"]) {
+        const part = addChild(doc, { type: "component", label: id, id });
+        for (let i = 0; i < 8; i++) addChild(doc, { type: "component", label: `${id} ${i}`, id: `${id}_${i}`, parent: part.id });
+      }
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      const drawn = (id: string) => page.document.querySelector(`.node-group[data-node-id="${id}"]`) !== null;
+      expect([drawn("api_0"), drawn("store_0")]).toEqual([false, false]);
+      page.press('.node-group[data-node-id="mm_one_phase"]', "-");
+      expect(drawn("mm_one_first")).toBe(false);
+      page.click("#fold-btn");
+      expect([drawn("mm_one_first"), drawn("api_0"), drawn("store_0")]).toEqual([true, true, true]);
+    });
+
     it("folds a long plan's finished steps, and opens them by a click or when one is picked", async () => {
       const long = (id: string) => {
         const doc = emptyDoc(id, "Long");
@@ -2114,6 +2143,14 @@ describe("viewer page", () => {
         await page.settle();
         expect(lane()).toContain("Delivered to the agent.");
         expect(page.document.body.classList.contains("overview-open")).toBe(true);
+      });
+
+      it("shows the question an answer would go to, even before the session's own update arrives", async () => {
+        const { tell, box, lane } = await asked();
+        tell({ mm_one_first: { id: "q_2", text: "Drop the old table?", state: "open" } });
+        expect(lane()).toContain("Drop the old table?");
+        expect(lane()).not.toContain("Redis or Postgres?");
+        expect(box()).not.toBeNull();
       });
 
       it("keeps the box you're typing in through other sessions' updates", async () => {

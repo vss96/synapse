@@ -1,7 +1,7 @@
 /** Draws one session's row on the overview board: its steps as cells, and a question as a cell you can answer in. */
 
 import type { MindmapListItem } from "../src/model/schema.js";
-import { ANSWER_NOTES, answerStatus, canSend, draftOf, problemOf, replyKey } from "./answer.js";
+import { ANSWER_NOTES, answerStatus, askedOf, canSend, draftOf, problemOf, replyKey } from "./answer.js";
 import { MAX_ANSWER } from "./answer-send.js";
 import { boardCells, type BoardCell } from "./board-cells.js";
 import { escXml } from "./dom.js";
@@ -129,7 +129,7 @@ function questionParts(s: MindmapListItem, w: number): QuestionParts {
   const problem = problemOf(s.id, task);
   const note = problem ?? (box && status !== "resend" && status !== "idle" ? "" : status === "idle" && !draft ? "No agent is waiting for an answer here, so reply in its chat." : ANSWER_NOTES[status]);
   const inner = w - 2 * QUESTION_PAD;
-  const said = s.blockedNote?.replace(/\s+/g, " ").trim();
+  const said = (askedOf(s.id, task) ?? s.blockedNote)?.replace(/\s+/g, " ").trim();
   const title = said ? wrapLines(s.blockedTask ?? "", inner, 1, detailWidth) : [];
   const words = wrapLines(said || (s.blockedTask ?? "Waiting on you"), inner, Infinity, questionWidth);
   const noteLines = note ? wrapLines(note, inner, 3, detailWidth) : [];
