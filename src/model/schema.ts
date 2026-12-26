@@ -300,7 +300,7 @@ export interface MindmapListItem {
   activeTask?: string;
   /** Label of the most recently updated blocked task. */
   blockedTask?: string;
-  /** That blocked task's notes, usually why it's blocked, cut to a bounded length. */
+  /** That blocked task's notes, usually why it's blocked: whole, up to the longest question a tool takes. */
   blockedNote?: string;
   /** The steps the overview board draws. Not for a session without tasks. */
   steps?: BoardSteps;
@@ -311,7 +311,7 @@ export interface MindmapListItem {
   loggedFileCount: number;
   /** Node labels and notes, cut to a bounded length, for finding a session by what's in it. */
   searchText: string;
-  /** Files an agent logged as changed, relative to the workspace, bounded (see `changedPaths`). Not for finished or archived sessions. */
+  /** Files an agent logged as changed, relative to the workspace, bounded (see `changedPaths`). Not for archived sessions. */
   changedPaths?: string[];
   /** Files changed according only to the workspace watcher or a git sync; listed like `changedPaths`. */
   detectedPaths?: string[];

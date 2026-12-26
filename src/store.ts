@@ -7,10 +7,9 @@ import { errorCode } from "./errors.js";
 import { printablePath } from "./model/printable-path.js";
 import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
-import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
 import { boardSteps, latestWithStatus, tasksInOrder } from "./model/board-steps.js";
-import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
+import { MAX_QUESTION_LENGTH, MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
 
 /** Where mindmaps are stored: $SYNAPSE_DATA_DIR, or ~/.synapse/data (shared by the MCP server and the viewer). */
 export function getDataDir(): string {
@@ -272,14 +271,14 @@ export async function workspaceClaim(workspacePath: string): Promise<MindmapId |
 
 /** Every page gets this text for every session, so it's bounded. Most maps fit well within it. */
 const MAX_SEARCH_TEXT = 8000;
-/** The overview shows a line or two of a blocked task's notes and of the latest activity. */
+/** The overview shows a line or two of the latest activity. */
 const MAX_PREVIEW_TEXT = 240;
 
-const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW_TEXT ? `${text.slice(0, MAX_PREVIEW_TEXT - 1)}…` : text);
+const preview = (text: string | undefined, max = MAX_PREVIEW_TEXT) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** The paths a session under way changed, and where they are: what it takes to compare it with others. */
+/** The paths a session changed, and where they are: what it takes to compare it with others. A finished one's may not be merged yet. */
 function comparison(doc: MindmapDocument, nodes: MindmapDocument["nodes"][NodeId][]): Pick<MindmapListItem, "changedPaths" | "detectedPaths" | "checkout"> {
-  if (doc.archivedAt || isFinished(doc)) return {};
+  if (doc.archivedAt) return {};
   const paths = changedPaths(nodes, doc.workspacePath, doc.checkout);
   return paths.changedPaths || paths.detectedPaths ? { ...paths, checkout: doc.checkout } : {};
 }
@@ -306,7 +305,7 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     blockedTasks: tasks.filter((n) => n.status === "blocked").length,
     activeTask: activeTask?.label,
     blockedTask: blockedTask?.label,
-    blockedNote: preview(blockedTask?.notes),
+    blockedNote: preview(blockedTask?.notes, MAX_QUESTION_LENGTH),
     steps: boardSteps(doc),
     lastActivity: preview(doc.activityLog[0]?.message),
     fileCount: files.length,

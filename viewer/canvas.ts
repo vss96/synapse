@@ -45,7 +45,8 @@ export function showNode(id: string): void {
 
 const viewport = byId("viewport");
 export const svgEl = byId("svg", SVGSVGElement);
-const findBox = query(".map-search");
+/** The find box and the view switcher, over the top of the map. */
+const topPanels = query(".map-top");
 
 /** Zoomed out past this, the neuron style leaves out its finest detail. */
 const FAR_SCALE = 0.5;
@@ -108,12 +109,15 @@ export function setCover(cover: Cover): void {
 
 const canvasSize = (): Size => ({ w: viewport.clientWidth, h: viewport.clientHeight });
 
-/** `next`, moved if need be so that the find box and the minimap hide none of these cards. */
+/** `next`, moved if need be so that the find box, the view switcher and the minimap hide none of these cards. */
 function clearOfPanels(next: Camera, boxes: readonly Box[]): Camera {
   const view = viewSize();
   const canvas = canvasSize();
-  const find = { x: findBox.offsetLeft, y: findBox.offsetTop, w: findBox.offsetWidth, h: findBox.offsetHeight };
-  return clearCovers(next, boxes, view, (c) => [find, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
+  // Each one's offset is from the row they're in, which is positioned on the canvas.
+  const top = [...topPanels.children].flatMap((el) =>
+    el instanceof HTMLElement ? [{ x: topPanels.offsetLeft + el.offsetLeft, y: topPanels.offsetTop + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }] : [],
+  );
+  return clearCovers(next, boxes, view, (c) => [...top, coverAt(c, view, canvas)].flatMap((box) => (box && box.w > 0 ? [box] : [])));
 }
 
 function applyTransform(animate = false) {
@@ -176,8 +180,24 @@ function focusActive(animate = false) {
   applyTransform(animate);
 }
 
+/** The session's title, or its root card, if any of it is on screen: it's what tells you where you are. */
+function titleOnScreen({ scale, tx, ty }: Camera): Box[] {
+  const box = nodeBoxes.get(ROOT);
+  if (!box) return [];
+  const view = viewSize();
+  const [x, y] = [box.x * scale + tx, box.y * scale + ty];
+  return x + box.w * scale > 0 && y + box.h * scale > 0 && x < view.w && y < view.h ? [box] : [];
+}
+
 function fitView(animate = false) {
-  camera = fitCamera(sceneSize, viewSize());
+  const view = viewSize();
+  camera = fitCamera(sceneSize, view);
+  if (clearOfPanels(camera, titleOnScreen(camera)) !== camera) {
+    // The title would be under the panels at the top, so fit the map below them.
+    const top = topPanels.offsetTop + topPanels.offsetHeight;
+    const below = fitCamera(sceneSize, { w: view.w, h: view.h - top });
+    camera = { ...below, ty: below.ty + top };
+  }
   applyTransform(animate);
 }
 
@@ -193,11 +213,12 @@ function initialView() {
   if (active.type === "root") {
     const root = nodeBoxes.get(ROOT);
     if (!root) return focusActive();
-    camera = pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize());
+    camera = clearOfPanels(pathCamera([{ x: 0, y: 0, ...sceneSize }, root], viewSize()), [root]);
     return applyTransform();
   }
   const path = [...ancestors(doc, active), active].flatMap((n) => nodeBoxes.get(n.id) ?? []);
-  camera = clearOfPanels(pathCamera(path, viewSize()), path.slice(-1)); // the active task, at its end
+  const whole = pathCamera(path, viewSize());
+  camera = clearOfPanels(whole, [...titleOnScreen(whole), ...path.slice(-1)]); // the active task, at its end
   applyTransform();
 }
 
