@@ -8,7 +8,7 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 
 ## Layout
 
-![Split view with the Sessions sidebar](../screenshots/split-view.png)
+![Split view: the session list on the left, the plan and the code it touches in the middle, and the Inspector on the right](../screenshots/split-view.png)
 
 | Area | What it shows |
 |---|---|
@@ -29,6 +29,8 @@ Click **Overview** above the session list, or the logo, or press <kbd>o</kbd>, t
 | **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
 | **Done** | With every task completed |
 
+![Overview board: a waiting agent's question with an answer box, and two sessions joined by a file they both changed](../screenshots/overview-board.png)
+
 Beside its steps, each row names the session and shows its progress, when it last changed, its repository and worktree, its file count, and its latest activity. With several blocked tasks, the row shows the latest and counts the rest, for example **+1 more**. A session in the **Working** lane that hasn't changed for 30 minutes says how long, for example **⏸ Quiet for 45m**: its agent may be on a long step, or may have stopped. File edits that the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picks up count as changes too. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a row to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
 
 When an agent is [waiting for your answer](#answering-a-waiting-agent), you can answer it from the board: type in the coral cell and click **Send**, or press <kbd>Enter</kbd>. <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. The cell then says whether the agent collected your answer. If no agent is waiting any more, the cell says so and has no box.
@@ -39,9 +41,11 @@ The overview has its own link, `http://localhost:4040/#overview`, so you can kee
 
 ### Peek
 
-To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now and next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
+To see where a session stands without opening it, focus its row and press <kbd>Space</kbd>, or click the **◨** button that appears on the row (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now and next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
 
-While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> go through the whole board, <kbd>←</kbd> and <kbd>→</kbd> jump to the previous or next lane. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked card into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another card opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
+![Overview with the Peek panel open on a session](../screenshots/overview-peek.png)
+
+While it's open, the arrow keys move to another session and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> go through the whole board, <kbd>←</kbd> and <kbd>→</kbd> jump to the previous or next lane. The arrow keys move between focused rows with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked row into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another row opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
 
 ### When a session needs you
 
@@ -49,7 +53,7 @@ You don't have to watch the overview to notice a stuck agent:
 
 - When a session you aren't looking at gets a blocked task, a message names the session and the task, with an **Open** button. A message also says when one finishes its last task.
 - The browser tab counts the sessions that are blocked, for example **(2 blocked) Synapse**, so you can see it from another tab.
-- A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
+- A blocked session's row in the session list names its blocked task in coral. Hover over it to read why.
 - For notifications on your desktop, click **Notify me** under the session list and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. The button then says **Notifying you**: click it again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the button.
 
 ### When two sessions change the same file
@@ -104,13 +108,13 @@ Use the view switcher beside the find box to pick what the canvas shows:
 
 | View | Shows |
 |---|---|
-| **Split** | The plan tree and the code mental model side by side |
+| **Split** | The plan, with the code mental model below it (beside it when the map is drawn as [cards](#the-map-as-cards)) |
 | **Plan** | The plan: tasks, their statuses, and the files attached to them |
 | **Code** | The code mental model (HLD), or architecture: components, data flows, decisions, hypotheses, and risks, with their labeled flow links |
 
 **Plan** and **Code** each show one kind of node, plus the cards needed to connect them to the root, drawn faded. So a decision recorded under a task appears in **Code** under a faded copy of that task, and a task nested in a component appears in **Plan** under a faded copy of that component. If a view has nothing to show but the root, a message on the canvas says so.
 
-![Code Mental Model view](../screenshots/hld-mental-model.png)
+![Code view: components, a data flow, a decision and a risk as cells, joined by labeled lines](../screenshots/hld-mental-model.png)
 
 The map is drawn as a network of neurons. The session's name is at the top left, the plan's steps run left to right under it, and the parts of the code they touch are below:
 
@@ -133,7 +137,7 @@ In a plan with more than 7 top-level steps, the earlier finished ones fold into 
 
 Click **▤ Cards** in the controls to draw the map as a tree of cards instead, with each card's notes, changes and latest files on it. Click it again to go back. The viewer remembers your choice.
 
-Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. A blocked task shows up to two lines of its notes in red, marked ⚠, because they usually say what the agent is waiting on. Hover over a card to read them in full.
+Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. A blocked task shows up to two lines of its notes in coral, marked ⚠, because they usually say what the agent is waiting on. Hover over a card to read them in full.
 
 The tree of cards grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
 
@@ -187,8 +191,8 @@ The viewer remembers, in your browser, what each session looked like when you la
 
 The strip over the map shows the open session from when it started until now, or until its last activity once every task is completed or nothing has happened for a day. It shows where an agent spent its time and where it stalled:
 
-- A **blue dot** marks a task starting, a **green dot** a task completing and a **red dot** a task getting blocked. Click a dot to select its task on the map.
-- A **red stretch** is how long a task stayed blocked, until its next status change or until now. Click it to select the task.
+- A **blue dot** marks a task starting, a **green dot** a task completing and a **coral dot** a task getting blocked. Click a dot to select its task on the map.
+- A **coral stretch** is how long a task stayed blocked, until its next status change or until now. Click it to select the task.
 - A **hatched grey stretch** is 10 minutes or more with no activity, including the one running now. Once the activity log is full there are none: a full log drops the workspace watcher's file events, so a gap may not have been quiet.
 - Thin ticks are the session's other activity.
 
@@ -270,6 +274,8 @@ When an agent needs something only you can tell it, it asks with [`wait_for_answ
 
 The box is there only while an agent is waiting. A task that is blocked with nobody waiting on it has its notes and no box: tell that agent in chat.
 
+![A waiting agent's question on a coral cell, and the answer box in the Inspector](../screenshots/answer-agent.png)
+
 Under the box, the viewer says what happened to your answer:
 
 | Message | Meaning |
@@ -317,7 +323,7 @@ The Activity tab is a timeline of everything that happened in the session, newes
 
 Files that only the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picked up are left out at first, because there can be hundreds of them. Click **Auto-detected file changes (N)** to mix them in, and again to take them out. A session keeps 100 entries, and these are the first to go when it's full, so a busy workspace can't push out the history of what the agent did. The [Changes tab](#changes-tab) always lists every file.
 
-Click an entry to select its node and bring it into view. The tab stays open, so you can step through entries one by one, and the entries about the selected node are marked with a blue bar. Entries about a node that has since been removed can't be clicked.
+Click an entry to select its node and bring it into view. The tab stays open, so you can step through entries one by one, and the entries about the selected node have a brighter bead on the line. Entries about a node that has since been removed can't be clicked.
 
 Entries logged since you [last looked](#what-changed-since-you-last-looked) are tagged **new**, and the tab counts them, for example **Activity (3 new)**. A **Seen before** line marks where the entries you'd already seen begin. Seeing a card, by selecting it or catching up, also counts for the entries about it. Click **Mark seen** at the top to mark everything as seen.
 

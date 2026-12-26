@@ -54,8 +54,8 @@ onMounted(() => {
 
 <div style="max-width: 1152px; margin: 48px auto 0;">
 
-<video ref="demo" :src="withBase('/demo.mp4')" :poster="withBase('/demo-poster.jpg')" width="1920" height="1080" muted playsinline loop controls preload="metadata" style="display: block; width: 100%; height: auto; border: 1px solid var(--vp-c-divider); border-radius: 8px;" aria-label="Silent demo of the Synapse viewer: an agent's plan and code mental model, answering a waiting agent directly, and an overview of several agents"></video>
+<video ref="demo" :src="withBase('/demo.mp4')" :poster="withBase('/demo-poster.jpg')" width="1920" height="1080" muted playsinline loop controls preload="metadata" style="display: block; width: 100%; height: auto; border: 1px solid var(--vp-c-divider); border-radius: 8px;" aria-label="Silent demo of the Synapse viewer: an agent's plan and the code it touches drawn as neurons, answering a waiting agent on the overview board, and two agents joined by a file they both changed"></video>
 
-In the demo, an agent's plan fills in live and its mental model of the code appears, a waiting agent gets its answer sent straight from the viewer, and the overview shows which agents need you and which ones changed the same file.
+In the demo, an agent's plan fills in live, and its mental model of the code appears as cells joined to the steps that touch them. When the agent gets stuck, its question turns coral and gets its answer right on the overview board, which also shows which agents need you and which ones changed the same file.
 
 </div>
