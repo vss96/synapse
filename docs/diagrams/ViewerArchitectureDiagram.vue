@@ -11,7 +11,7 @@
       <desc id="varch-desc">
         Left-to-right diagram of the framework-free viewer bundle (viewer/app.ts to dist/web/app.js).
         Inputs from SSE /events, HTTP /api/*, and localStorage update state.ts and answer.ts, which feed
-        pure unit-tested modules such as layout.ts, link-routing.ts, map-motion.ts, overlaps.ts, and
+        pure unit-tested modules such as neuron-layout.ts, neuron-shape.ts, layout.ts, map-motion.ts, overlaps.ts, and
         agent-lanes.ts, driving the SVG canvas, camera transitions, minimap, and sidebar panels.
       </desc>
       <defs>
@@ -67,10 +67,10 @@
       <text x="532" y="64" text-anchor="middle" class="va-group-title">Unit-tested in bun:test</text>
 
       <rect x="426" y="76" width="212" height="29" rx="6" class="va-chip" />
-      <text x="532" y="95" text-anchor="middle" class="va-chip-mono">layout.ts · link-routing.ts</text>
+      <text x="532" y="95" text-anchor="middle" class="va-chip-mono">neuron-layout.ts · layout.ts</text>
 
       <rect x="426" y="112" width="212" height="29" rx="6" class="va-chip va-chip-highlight" />
-      <text x="532" y="131" text-anchor="middle" class="va-chip-mono va-chip-mono-hi">map-motion.ts</text>
+      <text x="532" y="131" text-anchor="middle" class="va-chip-mono va-chip-mono-hi">neuron-shape.ts · map-motion.ts</text>
 
       <rect x="426" y="148" width="212" height="29" rx="6" class="va-chip" />
       <text x="532" y="167" text-anchor="middle" class="va-chip-mono">overlaps.ts · agent-lanes.ts</text>
@@ -88,7 +88,7 @@
       <rect x="690" y="46" width="210" height="114" rx="10" class="va-card va-card-blue" />
       <text x="795" y="72" text-anchor="middle" class="va-title va-title-blue">Canvas</text>
       <rect x="704" y="84" width="182" height="28" rx="6" class="va-chip" />
-      <text x="795" y="102" text-anchor="middle" class="va-chip-mono">svg-render.ts (FLIP + rAF)</text>
+      <text x="795" y="102" text-anchor="middle" class="va-chip-mono">svg-render · neuron-render</text>
       <rect x="704" y="120" width="182" height="28" rx="6" class="va-chip" />
       <text x="795" y="138" text-anchor="middle" class="va-chip-mono">canvas.ts · minimap.ts</text>
 
@@ -97,7 +97,7 @@
       <rect x="704" y="214" width="182" height="28" rx="6" class="va-chip" />
       <text x="795" y="232" text-anchor="middle" class="va-chip-mono">sessions.ts · overview.ts</text>
       <rect x="704" y="250" width="182" height="28" rx="6" class="va-chip" />
-      <text x="795" y="268" text-anchor="middle" class="va-chip-mono">sidebar.ts · peek.ts · dom.ts</text>
+      <text x="795" y="268" text-anchor="middle" class="va-chip-mono">sidebar · peek · handoff</text>
 
       <!-- Connectors: Col 1 -> Col 2 -->
       <path d="M 186 80 L 204 80 L 204 128 L 220 128" class="va-line va-line-green" marker-end="url(#varch-arrow-green)" />

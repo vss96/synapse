@@ -44,7 +44,7 @@
 
       <rect x="676" y="16" width="164" height="48" rx="9" class="qf-head qf-head-purple" />
       <text x="758" y="38" text-anchor="middle" class="qf-htitle qf-htitle-purple">Viewer + Browser</text>
-      <text x="758" y="54" text-anchor="middle" class="qf-hmono">viewer.ts · Inspector</text>
+      <text x="758" y="54" text-anchor="middle" class="qf-hmono">viewer.ts · answer box</text>
 
       <!-- Vertical lifelines -->
       <line x1="108" y1="64" x2="108" y2="332" class="qf-lifeline" />
