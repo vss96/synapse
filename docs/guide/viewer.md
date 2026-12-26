@@ -20,16 +20,18 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 
 ## Overview
 
-Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Sessions that aren't archived are sorted into four lanes:
+Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Each session is a row of cells: its steps from left to right, with the current one the largest and brightest. Steps that don't fit are counted, for example **9 Earlier steps** and **+4 Later steps**. Finished sessions are grey. Sessions that aren't archived are sorted into four lanes, one under the other, and a lane with no sessions isn't shown:
 
 | Lane | Sessions |
 |---|---|
-| **Needs you** | With a blocked task. The card shows the task and the start of its notes, which usually say why |
+| **Needs you** | With a blocked task. Its cell stretches to show the task and the start of its notes, which usually say why, and the answer box if an agent is waiting |
 | **Working** | With a task in progress that changed in the last day |
 | **Waiting** | With nothing in progress yet, or an active task that hasn't changed for a day |
 | **Done** | With every task completed |
 
-Each card shows the session's repository and worktree, when it last changed, its active task, its progress and file count, and its latest activity. With several blocked tasks, the card shows the latest and counts the rest, for example **+1 more**. A session in the **Working** lane that hasn't changed for 30 minutes says how long, for example **⏸ Quiet for 45m**: its agent may be on a long step, or may have stopped. File edits that the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picks up count as changes too. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a card to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+Beside its steps, each row names the session and shows its progress, when it last changed, its repository and worktree, its file count, and its latest activity. With several blocked tasks, the row shows the latest and counts the rest, for example **+1 more**. A session in the **Working** lane that hasn't changed for 30 minutes says how long, for example **⏸ Quiet for 45m**: its agent may be on a long step, or may have stopped. File edits that the [workspace watcher](./how-it-works#git-sync-and-the-workspace-watcher) picks up count as changes too. A green dot marks a session updated in the last 2 minutes. Lanes keep their sessions newest first and update live. Click a row to open its session; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) opens it in a new tab. Press <kbd>o</kbd> or click **Overview** again to go back to the session you had open, or use the browser's Back button.
+
+When an agent is [waiting for your answer](#answering-a-waiting-agent), you can answer it from the board: type in the coral cell and click **Send**, or press <kbd>Enter</kbd>. <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line. The cell then says whether the agent collected your answer. If no agent is waiting any more, the cell says so and has no box.
 
 Above the lanes, **Repository** shows one repository's sessions, and **Blocked or unseen** shows only the sessions waiting on you: those with a blocked task, and finished ones you haven't opened since they finished. The button counts them, for example **Blocked or unseen (2)**. The viewer remembers both filters. When nothing matches, **Show every session** clears them.
 
@@ -39,7 +41,7 @@ The overview has its own link, `http://localhost:4040/#overview`, so you can kee
 
 To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now / Next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
 
-While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> within a lane, <kbd>←</kbd> and <kbd>→</kbd> between lanes. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked card into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another card opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
+While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> go through the whole board, <kbd>←</kbd> and <kbd>→</kbd> jump to the previous or next lane. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked card into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another card opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
 
 ### When a session needs you
 
@@ -54,7 +56,8 @@ You don't have to watch the overview to notice a stuck agent:
 
 Agents working on one repository at once, usually each in its own worktree, can be heading for a merge conflict. The viewer warns you when two sessions have changed the same file:
 
-- The session's card and its row in the session list say, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
+- On the overview, two sessions in the same lane that changed the same file are put one under the other, joined by a coral synapse that names the file. Each session is joined to one other at most, and sessions waiting on you aren't joined.
+- Otherwise the session's row on the overview says, as its row in the session list always does, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
 - In the [Changes tab](#changes-tab), each such file says **⚠ Also changed in** with a link to each other session.
 
 It means only that both sessions changed the file, not that their changes conflict. It doesn't move a session into **Needs you**, and there's no notification.
@@ -109,20 +112,44 @@ Plan & Tasks and the HLD view each show one kind of node, plus the cards needed 
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
+The map is drawn as a network of neurons. The session's name is at the top left, the plan's steps run left to right under it, and the parts of the code they touch are below:
+
+| On the map | What it means |
+|---|---|
+| Large, bright cell with its name inside | A step in progress |
+| Cell with a round nucleus | A finished step, or a part of the code |
+| Dashed outline | A planned step, or a hypothesis |
+| Coral cell | A blocked step, with what it's waiting on under it, or a risk |
+| Small cells under a step or a part | What's nested in it |
+| Dotted line | Leads to a planned step. Between parts of the code, a flow link with the `dashed` style |
+| Line from a step to a part of the code | The step changed a file that part also has logged. A finished step has one line, to the part it shares the most files with. Finished steps nested in another have none |
+| Moving dots across a gap | Work happening now: a step in progress and the code it's changing, or a flow link with the `animated` style. They stand still if your system asks for reduced motion |
+
+Under each name is its status or type, how many files it changed, and, for a step in progress or blocked, when it last changed. Each session has its own color, the same on the map and on the [overview](#overview). Coral is kept for what needs your attention.
+
+In a plan with more than 7 top-level steps, the earlier finished ones fold into one cell that counts them, and so do planned ones well after the current step. With more than 14 parts of the code, branches that nothing is working on fold too, and say how many cells they hide. Click one to open it. Picking a folded step in the sidebar or with the find box opens it as well. Zoomed far out, the map leaves out its finest detail.
+
+### The map as cards
+
+Click **▤ Cards** in the controls to draw the map as a tree of cards instead, with each card's notes, changes and latest files on it. Click it again to go back. The viewer remembers your choice.
+
 Node cards are colored by status (in progress, completed, blocked) or by concept type (component, data flow, decision, hypothesis, risk). Planned cards stay neutral. Each card also says when the agent last changed it, for example **◐ In Progress · 5m ago**. See the legend at the bottom of the canvas, which lists only what the current view can show. Cards with logged changes show a tally such as `+2 ✱1 ⟲1`. Labels wrap onto a second line, and anything longer is cut short on the card, as are notes. A blocked task shows up to two lines of its notes in red, marked ⚠, because they usually say what the agent is waiting on. Hover over a card to read them in full.
 
-The tree grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
+The tree of cards grows to the right. In the split view, plan tasks come before the architecture branch, so the mental model never splits the plan in two.
 
 Click **↔ Centered** in the controls to put the root in the middle instead, with branches on both sides of it. In the split view the plan grows to the right and the code mental model to the left. Otherwise the branches are shared between the two sides by height, the first ones on the right, each side still reading top to bottom. Arrow keys follow the drawing: on the left side, <kbd>←</kbd> goes to a card's children and <kbd>→</kbd> to its parent, and from the root <kbd>←</kbd> goes to the left side. The viewer remembers the layout you picked. A long run of sibling cards without children (7 or more, such as a flat plan) wraps into rows inside a dashed frame, read left to right and then top to bottom. Tasks in the frame are numbered in that order.
 
-A card with children has a small pill on its right edge. Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while anything is folded. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
+### Folding, links and moving around
 
-Flow links run between the cards, and their labels sit in the gaps between columns. Hover over a link or its label to trace it to the cards at both ends and to read its full label and notes. Click a label to go to the card the link starts from.
+In both styles, a card or cell with something under it has a small pill (in the neuron style, it shows when you point at the cell or select it). Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while anything is folded. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
+
+Flow links run between the cards, with their labels beside them. Hover over a link or its label to trace it to the cards at both ends and to read its full label and notes. Click a label to go to the card the link starts from.
 
 Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming centers on the cursor and follows how far you scroll, so a trackpad zooms as smoothly as a mouse wheel. Scrolling sideways doesn't zoom. Pinching a trackpad zooms the canvas the same way in Chrome, Edge, and Firefox. In Safari, a pinch zooms the whole page instead. The controls at the bottom right are:
 
 - **− / +**: zoom around the middle of the canvas.
-- **↔ Centered**: lay the map out around the root (see above).
+- **▤ Cards**: draw the map as cards, or as neurons again (see above).
+- **↔ Centered**: lay the cards out around the root (see above). It's there only while the map is drawn as cards.
 - **Fit**: show the whole map.
 - **◎ Focus**: center the task the agent is working on (the most recently updated task in progress) at full size. If no task in the current view is in progress, it shows the root at the left edge.
 - **Fold done** / **Unfold**: see above.
@@ -131,7 +158,7 @@ Drag to pan, and scroll to zoom. Touch and pen drag the canvas too. Zooming cent
 - **▣ Minimap**: bring back the [minimap](#minimap). It's there only after you've hidden it.
 - **?**: show the [keyboard shortcuts](#keyboard).
 
-When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a blue ring around it.
+When you open a session or switch views, the canvas fits the whole map if its cards are still readable that way. Otherwise it frames the path from the root to the active task at a readable size, so you see where the session started and what it's doing now. If the whole path doesn't fit, the active task stays in view. With no task in progress, for example in a finished session, it shows as much of the map as is readable, with the root in view. When the agent starts a different task, the canvas moves the same way. Other live updates leave the canvas where you put it. The selected node has a ring around it.
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
 
@@ -211,8 +238,8 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 | <kbd>⇧</kbd> <kbd>1</kbd> | Anywhere | Fit the whole map |
 | <kbd>⇧</kbd> <kbd>2</kbd> | Anywhere | Zoom to the selected card and its branch, unfolding or switching to the split view if it's hidden |
 | <kbd>Esc</kbd> | Anywhere | Close the session drawer or peek, or clear a file or change-kind highlight |
-| <kbd>←</kbd> / <kbd>→</kbd> | On a card | Go to its parent, or to its first child |
-| <kbd>↑</kbd> / <kbd>↓</kbd> | On a card | Go to the previous or next sibling |
+| <kbd>←</kbd> / <kbd>→</kbd> | On the map | Go to the nearest cell that way. As cards: to the parent, or the first child |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | On the map | Go to the nearest cell that way. As cards: to the previous or next sibling |
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | On a card | Open it in the Inspector |
 | <kbd>-</kbd> / <kbd>+</kbd> | On a card | Fold or unfold its branch |
 

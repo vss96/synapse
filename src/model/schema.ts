@@ -266,6 +266,23 @@ export type QuestionState = "open" | "sent" | "delivered" | "missed";
 /** What the viewer's pages are told about a question, by node ID. */
 export type QuestionViews = Record<string, { id: string; state: QuestionState; previous?: string }>;
 
+/** One step of a session's plan, as the overview board draws it. */
+export interface BoardStep {
+  id: NodeId;
+  label: string;
+  status: TaskNode["status"];
+  updatedAt: string;
+}
+
+/** The steps around the one a session is at, in the plan's order (see board-steps.ts). */
+export interface BoardSteps {
+  /** How many steps come before the ones shown, and how many after. */
+  earlier: number;
+  later: number;
+  shown: BoardStep[];
+  current: NodeId;
+}
+
 /** Summary of a stored mindmap, as listed by the store and the viewer's session list. */
 export interface MindmapListItem {
   id: MindmapId;
@@ -285,6 +302,8 @@ export interface MindmapListItem {
   blockedTask?: string;
   /** That blocked task's notes, usually why it's blocked, cut to a bounded length. */
   blockedNote?: string;
+  /** The steps the overview board draws. Not for a session without tasks. */
+  steps?: BoardSteps;
   /** The newest activity entry's message, cut to a bounded length. */
   lastActivity?: string;
   fileCount: number;

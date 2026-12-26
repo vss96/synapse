@@ -20,11 +20,13 @@ describe("neighbourCard", () => {
     expect(neighbourCard([["a"], ["d", "e"]], { lane: 0, row: 1 }, "ArrowRight", true)).toBe("e");
   });
 
-  it("goes up and down a lane, and stops at its ends", () => {
+  it("goes up and down the board, from one lane into the next, and stops at its ends", () => {
     expect(neighbourCard(lanes, { lane: 0, row: 1 }, "ArrowUp")).toBe("a");
     expect(neighbourCard(lanes, { lane: 0, row: 1 }, "ArrowDown")).toBe("c");
     expect(neighbourCard(lanes, { lane: 0, row: 0 }, "ArrowUp")).toBeUndefined();
-    expect(neighbourCard(lanes, { lane: 0, row: 2 }, "ArrowDown")).toBeUndefined();
+    expect(neighbourCard(lanes, { lane: 0, row: 2 }, "ArrowDown")).toBe("d");
+    expect(neighbourCard(lanes, { lane: 3, row: 0 }, "ArrowUp")).toBe("d");
+    expect(neighbourCard(lanes, { lane: 3, row: 1 }, "ArrowDown")).toBeUndefined();
   });
 
   it("goes left and right past empty lanes, as far down as the next one reaches", () => {

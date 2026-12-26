@@ -6,44 +6,52 @@
 <title>Synapse – Live Agent Plan & Code Mental Model</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
+  button, input, select, textarea { font-family: inherit; }
 
   /*
    * Every color is a token here, redefined for dark mode below. Semantic colors (--c-*) are
    * picked up through `tone-<key>` classes, which set --c; tinted backgrounds and readable
    * text are mixed from --c, so one value per semantic works in both themes.
    */
+  @font-face {
+    font-family: "Sora";
+    src: url("/sora.woff2") format("woff2");
+    font-weight: 100 800;
+    font-display: swap;
+  }
+
   :root {
     color-scheme: light dark;
-    --bg: #f5f5f7;
+    --bg: #eef0ff;
     --panel: #ffffff;
-    --panel-2: #f9f9fb;
-    --control: #f2f2f5;
-    --control-hover: #e8e8ed;
-    --border: #d2d2d7;
-    --border-soft: #e5e5ea;
-    --text: #1d1d1f;
-    --text-2: #3a3a3c;
-    --muted: #6e6e73;
-    --grid: #d2d2d7;
-    --edge: #c7c7cc;
+    --panel-2: #f7f8ff;
+    --control: #e8ebff;
+    --control-hover: #dbe1ff;
+    --border: #cdd4f5;
+    --border-soft: #e0e5fc;
+    --text: #11194a;
+    --text-2: #2b356b;
+    --muted: #46508a;
+    --grid: #dde2ff;
+    --edge: #b4bee9;
     --shadow: rgba(0,0,0,0.08);
-    --blue: #007aff;
-    --blue-hover: #0062c4;
+    --blue: #2f4fd0;
+    --blue-hover: #2440ad;
     --purple: #7c3aed;
     /* How much of --c goes into card fills, badge backgrounds and text. */
     --tint: 7%;
     --tint-strong: 15%;
     --tone-text: 70%;
 
-    --c-planned: #8e8e93;
-    --c-in_progress: #007aff;
-    --c-completed: #34c759;
-    --c-blocked: #dc2626;
-    --c-component: #4f46e5;
+    --c-planned: #7f8cc4;
+    --c-in_progress: #2f4fd0;
+    --c-completed: #12876b;
+    --c-blocked: #d8412d;
+    --c-component: #3f55c9;
     --c-data_flow: #0d9488;
     --c-hypothesis: #d97706;
     --c-decision: #7c3aed;
-    --c-risk: #e11d48;
+    --c-risk: #d8412d;
     --c-add: #16a34a;
     --c-modify: #2563eb;
     --c-fix: #ea580c;
@@ -53,40 +61,53 @@
     --c-test: #0284c7;
     --c-read: #9ca3af;
     --c-flow: #6366f1;
-    --c-live: #059669;
+    --c-live: #12876b;
+
+    /* The neuron style: a membrane, body and core for each session hue; coral is kept for what needs you. */
+    --dim: #7f8cc4;
+    --hot: #ff7d6b;
+    --on-hot: #2a0803;
+    --hot-text: #b3271a;
+    --on-core: #ffffff;
+    --on-blue: #ffffff;
+    --found: #d9a400;
+    --blue-m: #c5d0ff; --blue-i: #9db0ff; --blue-k: #1d2f86;
+    --violet-m: #dfcfff; --violet-i: #c4a5ff; --violet-k: #47208a;
+    --teal-m: #b6e6df; --teal-i: #84d1c7; --teal-k: #0b5750;
+    --grey-m: #d5daea; --grey-i: #bcc3d9; --grey-k: #3c4560;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141416;
-      --panel: #1e1e21;
-      --panel-2: #252529;
-      --control: #2a2a2f;
-      --control-hover: #36363c;
-      --border: #3a3a41;
-      --border-soft: #2f2f35;
-      --text: #f2f2f7;
-      --text-2: #d1d1d6;
-      --muted: #9a9aa1;
-      --grid: #2e2e33;
-      --edge: #4a4a52;
+      --bg: #0a1024;
+      --panel: #131d3d;
+      --panel-2: #101834;
+      --control: #1c2b57;
+      --control-hover: #263869;
+      --border: #2a3b6e;
+      --border-soft: #1d2a54;
+      --text: #f2f6ff;
+      --text-2: #d5def5;
+      --muted: #b3c2e6;
+      --grid: #18244a;
+      --edge: #41548f;
       --shadow: rgba(0,0,0,0.45);
-      --blue: #0a84ff;
-      --blue-hover: #409cff;
+      --blue: #7f9dff;
+      --blue-hover: #a0b7ff;
       --purple: #a78bfa;
       --tint: 16%;
       --tint-strong: 24%;
       --tone-text: 75%;
 
-      --c-planned: #8e8e93;
-      --c-in_progress: #0a84ff;
-      --c-completed: #30d158;
-      --c-blocked: #ff453a;
-      --c-component: #818cf8;
+      --c-planned: #8492c4;
+      --c-in_progress: #7f9dff;
+      --c-completed: #58d6b0;
+      --c-blocked: #ff7d6b;
+      --c-component: #93a9ff;
       --c-data_flow: #2dd4bf;
       --c-hypothesis: #fbbf24;
       --c-decision: #a78bfa;
-      --c-risk: #fb7185;
+      --c-risk: #ff7d6b;
       --c-add: #4ade80;
       --c-modify: #60a5fa;
       --c-fix: #fb923c;
@@ -96,12 +117,22 @@
       --c-test: #38bdf8;
       --c-read: #8e8e93;
       --c-flow: #818cf8;
-      --c-live: #30d158;
+      --c-live: #58d6b0;
+
+      --dim: #5b6ea8;
+      --hot-text: #ff9a8c;
+      --on-core: #0a1024;
+      --on-blue: #0a1024;
+      --found: #ffd45e;
+      --blue-m: #22356e; --blue-i: #3558b8; --blue-k: #d6e4ff;
+      --violet-m: #3a2766; --violet-i: #6545ad; --violet-k: #e6d9ff;
+      --teal-m: #124449; --teal-i: #1f7a7d; --teal-k: #c4f5ee;
+      --grey-m: #232b45; --grey-i: #3d4869; --grey-k: #ccd4ea;
     }
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: Sora, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     background: var(--bg);
     color: var(--text);
     height: 100vh;
@@ -255,7 +286,7 @@
 
   button {
     background: var(--blue);
-    color: #fff;
+    color: var(--on-blue);
     border: none;
     border-radius: 6px;
     padding: 5px 12px;
@@ -615,8 +646,6 @@
     position: relative;
     cursor: grab;
     touch-action: none;
-    background: radial-gradient(var(--grid) 1px, transparent 1px);
-    background-size: 20px 20px;
   }
 
   #viewport:active { cursor: grabbing; }
@@ -799,6 +828,72 @@
     ry: 14;
     pointer-events: none;
   }
+
+  /* ── The neuron style: cells, axons and what they're called. --m, --i and --k are a session's membrane, body and core. ── */
+  .hue-blue { --m: var(--blue-m); --i: var(--blue-i); --k: var(--blue-k); }
+  .hue-violet { --m: var(--violet-m); --i: var(--violet-i); --k: var(--violet-k); }
+  .hue-teal { --m: var(--teal-m); --i: var(--teal-i); --k: var(--teal-k); }
+  .hue-grey { --m: var(--grey-m); --i: var(--grey-i); --k: var(--grey-k); }
+  /* Waiting on you, or a risk. After the hues: it wins over them. */
+  .hot { --m: var(--hot); --i: var(--hot); --k: var(--on-hot); }
+
+  .n-membrane, .n-dendrites { fill: var(--m); }
+  .n-body { fill: var(--i); }
+  .n-core { fill: var(--k); }
+  .n-outline { fill: var(--bg); stroke: var(--dim); stroke-width: 2.6; stroke-dasharray: 5 6; }
+  .look-next .n-dendrites { fill: var(--dim); }
+  .n-axon { fill: none; stroke: var(--i); stroke-linecap: round; }
+  .n-pending { fill: none; stroke: var(--dim); stroke-linecap: round; }
+  .n-bouton { fill: var(--i); }
+  .n-bud { fill: var(--bg); stroke: var(--dim); stroke-width: 2.4; }
+  .n-transmitter { fill: var(--k); animation: transmit 1.5s ease-in infinite; pointer-events: none; }
+  .hot .n-transmitter { fill: var(--hot); }
+  @keyframes transmit {
+    from { transform: translate(0, 0); opacity: 1; }
+    80% { opacity: 1; }
+    to { transform: translate(var(--dx), var(--dy)); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .n-transmitter { animation: none; } }
+  .axon-link .n-axon, .axon-link .n-bouton { opacity: 0.8; }
+  .far .n-dendrites, .far .n-transmitter, .far .link-name { display: none; }
+
+  .cell-name, .cell-current, .cell-detail, .link-name, .map-heading { pointer-events: none; }
+  /* A line of the background around the text, so an axon behind it doesn't cut through the words. */
+  .cell-name, .cell-detail, .link-name, .map-heading { paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+  .cell-name { fill: var(--text); font-size: 14px; font-weight: 600; }
+  .cell-current { fill: var(--on-core); font-size: 14px; font-weight: 700; }
+  .hot .cell-current { fill: var(--on-hot); }
+  .cell-detail { fill: var(--muted); font-size: 12.5px; }
+  .cell-detail.node-blocked-note { fill: var(--text); font-weight: 400; }
+  .status-blocked .cell-detail:not(.node-blocked-note) { fill: var(--hot-text); font-weight: 600; }
+  .link-name { fill: var(--muted); font-size: 12.5px; }
+  .flow-label:hover .link-name, .flow-label.traced .link-name { fill: var(--text); text-decoration: underline; }
+  .map-title { fill: var(--text); font-size: 22px; font-weight: 700; }
+  .map-heading { fill: var(--text); font-size: 17px; font-weight: 700; }
+  .run-count { fill: var(--k); font-size: 26px; font-weight: 700; pointer-events: none; }
+  .run-group { cursor: pointer; }
+  .run-group:focus { outline: none; }
+
+  .legend-cell { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--blue-m); background: var(--blue-i); }
+  .legend-cell.legend-now { background: var(--blue-k); }
+  .legend-cell.legend-next { border: 1.5px dashed var(--dim); background: none; }
+  .legend-cell.legend-hot { border-color: var(--hot); background: var(--on-hot); }
+  .legend-dots { width: 14px; height: 4px; background: radial-gradient(circle 2px, var(--blue-k) 95%, transparent) 0 0 / 5px 4px; }
+  body.cards-map .legend-neuron, body:not(.cards-map) .legend-status, body:not(.cards-map) .legend-concept { display: none !important; }
+
+  .cell-hit { fill: transparent; }
+  .cell-halo { fill: none; stroke: none; stroke-width: 3; }
+  .node-group:hover > .cell-halo, .run-group:hover > .cell-halo { stroke: color-mix(in srgb, var(--dim) 60%, transparent); }
+  .node-group.traced > .cell-halo { stroke: var(--muted); }
+  .node-group.selected > .cell-halo { stroke: var(--text); }
+  .node-group.file-highlighted > .cell-halo, .run-group.file-highlighted > .cell-halo { stroke: var(--found); stroke-width: 5; }
+  .node-group:focus-visible > .cell-halo, .run-group:focus-visible > .cell-halo { stroke: var(--blue); stroke-width: 4; }
+  /* Folding is offered on the cell you're at; a folded one always says so. */
+  .neurons .fold-pill rect { fill: var(--panel); stroke: var(--dim); }
+  .neurons .fold-pill text { fill: var(--text); font-size: 12px; }
+  .neurons .fold-pill:not(.folded) { opacity: 0; }
+  .neurons .node-group:hover .fold-pill, .neurons .node-group.selected .fold-pill, .neurons .node-group:focus-visible .fold-pill { opacity: 1; }
+  @media (hover: none) { .neurons .fold-pill:not(.folded) { opacity: 1; } }
 
   /* Directed Concept / Flow Links */
   .flow-link {
@@ -1377,112 +1472,75 @@
     text-decoration: underline;
   }
 
-  .overview-lanes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 14px;
-    align-items: start;
-  }
-
-  .overview-lane {
-    --c: var(--muted);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--c) 5%, var(--panel-2));
-    border: 1px solid var(--border-soft);
-    border-top: 3px solid var(--c);
-  }
-  .lane-blocked { --c: var(--c-blocked); }
-  .lane-working { --c: var(--c-in_progress); }
-  .lane-done { --c: var(--c-completed); }
-
-  .overview-lane h2 {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
-  }
-
-  .overview-count {
-    padding: 0 6px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--c) var(--tint-strong), var(--panel));
-    font-size: 10.5px;
-  }
-
-  .overview-none, .overview-empty { color: var(--muted); font-size: 12px; padding: 4px 2px; }
-  .overview-empty { padding: 24px; text-align: center; }
+  .overview-lane { --c: var(--muted); margin-bottom: 18px; }
+  .lane-blocked { --c: var(--hot-text); }
+  .overview-lane h2 { display: flex; gap: 8px; align-items: baseline; margin: 0 12px 4px; font-size: 13px; font-weight: 600; color: var(--c); }
+  .overview-count { font-weight: 400; }
+  .overview-empty { color: var(--muted); font-size: 13px; padding: 24px; text-align: center; }
 
   .agent-card {
-    display: block;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    color: inherit;
-    text-decoration: none;
-    box-shadow: 0 1px 3px var(--shadow);
-  }
-  .agent-card:hover, .agent-card:focus-visible { border-color: var(--c); outline: none; }
-
-  .agent-title {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.3;
+    gap: 20px;
+    height: 100%;
+    padding: 0 12px;
+    border-radius: 24px;
+    color: inherit;
+    text-decoration: none;
   }
+  .agent-card:hover { background: color-mix(in srgb, var(--panel) 45%, transparent); }
+  .agent-card:hover .n-outline, .agent-card:hover .n-bud { fill: transparent; }
+  .agent-card:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+  .agent-info { width: 236px; flex-shrink: 0; align-self: center; }
+  .agent-steps { flex-shrink: 0; }
+  .agent-steps svg { display: block; overflow: visible; }
 
-  .agent-meta, .agent-last {
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 3px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .agent-title { display: flex; align-items: flex-start; gap: 7px; font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .agent-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .finished .agent-title { color: var(--text-2); font-size: 14px; }
+  .agent-meta, .agent-last { margin-top: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agent-waiting { margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--hot-text); }
+  .agent-more { font-weight: 400; white-space: nowrap; }
+  .agent-stalled { margin-top: 2px; font-size: 12px; color: color-mix(in srgb, var(--c-fix) var(--tone-text), var(--text)); }
+
+  /* Over the drawing, in the same place: the answer box, and the synapse to the row below. Clicks go through to the link. */
+  .agent-over { position: absolute; top: 0; left: 268px; width: 0; pointer-events: none; }
+  .board-synapse { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+  .board-answer { position: absolute; display: flex; gap: 8px; pointer-events: auto; }
+  .board-answer textarea {
+    flex: 1;
+    min-width: 0;
+    height: 40px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 20px;
+    background: #ffffff;
+    color: var(--on-hot);
+    font-size: 14px;
+    line-height: 20px;
+    resize: none;
   }
-  .agent-last { margin-top: 6px; }
-
-  .agent-task {
-    margin-top: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
-    overflow-wrap: anywhere;
-  }
-
-  .agent-more { font-weight: 500; white-space: nowrap; }
-  .agent-stalled { margin-top: 3px; font-size: 11.5px; color: color-mix(in srgb, var(--c-fix) var(--tone-text), var(--text)); }
-
-  /* Usually why the task is blocked: two lines, the rest on hover in the session. */
-  .agent-note {
-    margin-top: 3px;
-    font-size: 11.5px;
-    color: var(--text-2);
-    line-height: 1.35;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-  }
-
-  .agent-card .session-progress { margin-top: 8px; }
+  .board-answer textarea::placeholder { color: #75504a; }
+  .board-answer button { height: 40px; padding: 0 20px; border-radius: 20px; background: var(--on-hot); color: #ffffff; font-size: 14px; font-weight: 600; }
+  .board-answer button:hover { background: #4a1209; }
+  .board-answer button:disabled { opacity: 1; background: color-mix(in srgb, var(--on-hot) 45%, var(--hot)); }
+  .board-answer :focus-visible { outline: 3px solid var(--on-hot); outline-offset: 1px; }
+  .question-text { fill: var(--on-hot); font-size: 15px; font-weight: 700; }
+  .question-task { fill: var(--on-hot); font-size: 12.5px; }
+  .board-steps .run-count { font-size: 19px; fill: var(--k); }
+  .hot .question-text, .hot .question-task { stroke: none; }
 
   /* Read by screen readers, not drawn. */
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+  /* As in overview.ts, which measures the board to decide how many steps fit. */
+  .overview.stacked .agent-card { flex-direction: column; gap: 4px; padding: 10px 12px; height: auto; }
+  .overview.stacked .agent-info { width: 100%; align-self: auto; }
+  .overview.stacked .agent-over { top: auto; bottom: 10px; left: 12px; }
+
   /* Peek: a card's button, and the panel it opens over the right of the board. */
   .agent-card-wrap { position: relative; }
-  .agent-card-wrap .agent-title { padding-right: 24px; }
-  .agent-card-wrap.peeked .agent-card { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .agent-card-wrap.peeked .agent-card { background: var(--panel); }
   .peek-btn {
     position: absolute;
     top: 6px;
@@ -1502,7 +1560,6 @@
   .agent-card-wrap:hover .peek-btn, .agent-card-wrap:focus-within .peek-btn, .agent-card-wrap.peeked .peek-btn { opacity: 1; }
   @media (hover: none) {
     .peek-btn { opacity: 1; width: 32px; height: 30px; }
-    .agent-card-wrap .agent-title { padding-right: 30px; }
   }
 
   .peek {
@@ -1521,7 +1578,6 @@
   .peek[hidden] { display: none; }
   /* The board makes room, so the card being peeked at is never behind the panel. */
   body.peek-open .overview { padding-right: 396px; }
-  body.peek-open .overview-lanes { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }
   .peek-head { display: flex; align-items: flex-start; gap: 8px; }
   .peek-title { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
   .peek-close { flex-shrink: 0; padding: 3px 9px; }
@@ -2001,6 +2057,11 @@
     </div>
     <div class="canvas-bottom">
       <div class="legend" id="legend">
+        <div class="legend-item legend-neuron"><span class="legend-cell legend-done"></span> Done, or part of the code</div>
+        <div class="legend-item legend-neuron"><span class="legend-cell legend-now"></span> Now</div>
+        <div class="legend-item legend-neuron"><span class="legend-cell legend-next"></span> Planned, or a guess</div>
+        <div class="legend-item legend-neuron"><span class="legend-cell legend-hot"></span> Needs you, or a risk</div>
+        <div class="legend-item legend-neuron"><span class="legend-dots"></span> Being changed now</div>
         <div class="legend-item legend-status"><span class="legend-swatch tone-planned"></span> Planned</div>
         <div class="legend-item legend-status"><span class="legend-swatch tone-in_progress"></span> In Progress</div>
         <div class="legend-item legend-status"><span class="legend-swatch tone-completed"></span> Completed</div>
@@ -2014,6 +2075,7 @@
         <button class="legend-item legend-shortcuts" id="shortcuts-btn" type="button" aria-haspopup="dialog" aria-controls="shortcuts">⌨ Keyboard shortcuts <kbd>?</kbd></button>
       </div>
       <div class="controls">
+        <button id="style-btn" class="secondary layout-btn" aria-pressed="false">▤ Cards</button>
         <button id="layout-btn" class="secondary layout-btn" aria-pressed="false" aria-label="Centered layout">↔ Centered</button>
         <button id="zoom-out" class="secondary" title="Zoom out">−</button>
         <button id="zoom-fit" class="secondary" title="Show the whole map">Fit</button>

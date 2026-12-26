@@ -23,6 +23,7 @@ const BUTTONS: ReadonlyArray<{ button: string; label: string; keys?: string; map
   { button: "zoom-focus", label: "Focus the active task", mapOnly: true },
   { button: "zoom-fit", label: "Fit the whole map", keys: "⇧1", mapOnly: true },
   { button: "fold-btn", label: "Fold finished branches, or unfold", mapOnly: true },
+  { button: "style-btn", label: "Switch the map between neurons and cards", mapOnly: true },
   { button: "layout-btn", label: "Switch the centered layout on or off", mapOnly: true },
   { button: "legend-toggle", label: "Show or hide the legend", mapOnly: true },
   { button: "sidebar-toggle", label: "Show or hide the side panel", keys: "]", mapOnly: true },

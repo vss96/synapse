@@ -1,21 +1,25 @@
-/** Draws the map: cards, tree edges and flow links, as SVG. */
+/** Draws the map, as neurons (neuron-render.ts) or as cards with tree edges and flow links, and handles its mouse and keys. */
 
 import { touchChanges } from "../src/model/file-stats.js";
 import { isTask } from "../src/model/kinds.js";
 import type { MindmapDocument, MindmapNode, NodeId } from "../src/model/schema.js";
-import type { Box } from "./camera.js";
+import type { Box, Size } from "./camera.js";
 import { nodeBoxes, placeCamera, setSceneSize, showNode, svgEl } from "./canvas.js";
 import { expandTo, toggleCollapsed } from "./collapse.js";
 import { STATUS_LABELS, TYPE_BADGES, nodeChanges, tallyChanges, tallySvg, toneClass } from "./display.js";
 import { byId, escXml, setHtml } from "./dom.js";
 import { ROOT, latestActiveTask, layoutTree, type Side, type ViewMode } from "./layout.js";
 import { routeBounds, routeLinks } from "./link-routing.js";
+import { FONT_FAMILY, measurer, onFontReady } from "./measure.js";
 import { MOTION_MS, currentCardPoses, easeOutCubic, planCardTweens, treeEdgeD, type CardPose, type CardTween } from "./map-motion.js";
 import { drawMinimap, type MiniCard } from "./minimap.js";
+import { cellByArrow } from "./neuron-layout.js";
+import { neuronScene, openFolded } from "./neuron-render.js";
+import type { Point } from "./neuron-shape.js";
 import { openSidebar } from "./panels.js";
 import { updateTabUI } from "./sidebar.js";
 import { isHighlighted, nodeById, render, selectNode, state, unseenCards } from "./state.js";
-import { fitLine, wrapLines, type Measure } from "./text-fit.js";
+import { fitLine, wrapLines } from "./text-fit.js";
 import { timeAgo } from "./time.js";
 
 const CARD_W = 235;
@@ -25,18 +29,6 @@ const TITLE_LINE_H = 15;
 const MAX_TITLE_LINES = 2;
 /** Tasks in a grid get a step number (viewer/layout.ts), so card sizes leave room for one. */
 const STEP_PREFIX = "00. ";
-
-const textContext = document.createElement("canvas").getContext("2d");
-const FONT_FAMILY = getComputedStyle(document.body).fontFamily || "sans-serif";
-
-/** Measures text in pixels in a font, or estimates it where there's no canvas to measure with. */
-function measurer(font: string, charWidth: number): Measure {
-  return (text) => {
-    if (!textContext) return text.length * charWidth;
-    textContext.font = font;
-    return textContext.measureText(text).width;
-  };
-}
 
 // These match .node-title, .node-meta-text and .node-file-text in index.html.
 const titleWidth = measurer(`600 12.5px ${FONT_FAMILY}`, 7);
@@ -115,7 +107,8 @@ let lastActive: { session?: string; task?: string } = {};
 let motion: {
   session: string;
   view: ViewMode;
-  centered: boolean;
+  /** How it was laid out: cards move to their new places only within one layout. */
+  style: string;
   poses: Map<string, CardPose>;
   tweens: Map<string, CardTween>;
   startedAt: number;
@@ -126,6 +119,11 @@ function stopMotion(): void {
   if (motion?.rafId != null) cancelAnimationFrame(motion.rafId);
   motion = null;
 }
+
+const mapStyle = () => (!state.cards ? "neurons" : state.centered ? "centered" : "cards");
+
+/** The middle of each cell in the neuron style, for the arrow keys. Empty when the map is cards. */
+let cellCenters: ReadonlyMap<string, Point> = new Map();
 
 /** Draw `doc`, or the empty state without one. */
 export function renderMap(doc: MindmapDocument | null): void {
@@ -151,25 +149,135 @@ export function renderMap(doc: MindmapDocument | null): void {
       motion.poses = currentCardPoses(motion.poses, motion.tweens, elapsed / MOTION_MS);
       motion.rafId = null;
     }
-    if (motion.session === doc.id && motion.view === state.viewMode && motion.centered === state.centered) {
+    if (motion.session === doc.id && motion.view === state.viewMode && motion.style === mapStyle()) {
       prevPoses = motion.poses;
     }
   }
 
-  const nodes = doc.nodes;
-  const nowMs = Date.now();
-  const unseen = new Set(unseenCards().map((n) => n.id));
-  const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed, { centered: state.centered });
-  if (!layout) {
+  const drawing = state.cards ? drawCards(doc) : drawNeurons(doc);
+  if (!drawing) {
     stopMotion();
     svg.innerHTML = "";
     drawMinimap({ w: 0, h: 0 }, []);
     return;
   }
-  const { positions, grids, context, branches } = layout;
-  const emptyView = positions.size <= 1 ? EMPTY_VIEW_MESSAGES[state.viewMode] : "";
+  const emptyView = drawing.cards <= 1 ? EMPTY_VIEW_MESSAGES[state.viewMode] : "";
   viewEmpty.textContent = emptyView;
   viewEmpty.hidden = !emptyView;
+  drawMinimap(drawing.scene, drawing.minis); // before the camera is placed, which updates its outline
+  placeCamera(doc);
+
+  const nextPoses = new Map<string, CardPose>();
+  for (const [id, box] of nodeBoxes) {
+    const parent = nodeById(doc, id)?.parent;
+    nextPoses.set(id, { ...box, ...(parent ? { parent } : {}) });
+  }
+  const tweens = prevPoses && prevPoses.size > 0 ? planCardTweens(prevPoses, nextPoses) : new Map<string, CardTween>();
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canAnimate = tweens.size > 0 && !reduced && typeof requestAnimationFrame === "function" && typeof svg.animate === "function";
+  if (!canAnimate) {
+    motion = { session: doc.id, view: state.viewMode, style: mapStyle(), poses: nextPoses, tweens: new Map(), startedAt: 0, rafId: null };
+    return;
+  }
+
+  const cardEls = new Map<string, SVGGElement>();
+  for (const el of svg.querySelectorAll<SVGGElement>(".node-group[data-node-id]")) {
+    const id = el.dataset.nodeId;
+    if (id !== undefined && tweens.has(id)) cardEls.set(id, el);
+  }
+  const edgeEls: { el: SVGPathElement; from: string; to: string; side: Side; fadeIn: boolean }[] = [];
+  for (const el of svg.querySelectorAll<SVGPathElement>("path.edge[data-edge-from][data-edge-to]")) {
+    const from = el.dataset.edgeFrom;
+    const to = el.dataset.edgeTo;
+    if (from === undefined || to === undefined || (!tweens.has(from) && !tweens.has(to))) continue;
+    const side: Side = el.dataset.edgeSide === "-1" ? -1 : 1;
+    edgeEls.push({ el, from, to, side, fadeIn: tweens.get(to)?.fadeIn ?? false });
+  }
+
+  // Axons don't follow the cells: they fade in as the cells arrive.
+  const axons = svg.querySelectorAll(".axons");
+  const applyFrame = (progress: number) => {
+    const e = easeOutCubic(progress);
+    const remain = 1 - e;
+    const done = progress >= 1;
+    axons.forEach((el) => (done ? el.removeAttribute("opacity") : el.setAttribute("opacity", e.toFixed(3))));
+    for (const [id, tw] of tweens) {
+      const el = cardEls.get(id);
+      if (!el) continue;
+      if (done) {
+        el.removeAttribute("transform");
+        if (tw.fadeIn) el.removeAttribute("opacity");
+      } else {
+        el.setAttribute("transform", `translate(${(tw.fromDx * remain).toFixed(2)} ${(tw.fromDy * remain).toFixed(2)})`);
+        if (tw.fadeIn) el.setAttribute("opacity", e.toFixed(3));
+      }
+    }
+    if (edgeEls.length === 0) return;
+    const poses = done ? nextPoses : currentCardPoses(nextPoses, tweens, progress);
+    for (const edge of edgeEls) {
+      const p = poses.get(edge.from);
+      const c = poses.get(edge.to);
+      if (!p || !c) continue;
+      const left = edge.side === -1;
+      edge.el.setAttribute("d", treeEdgeD(left ? p.x : p.x + p.w, p.y + p.h / 2, left ? c.x + c.w : c.x, c.y + c.h / 2));
+      if (edge.fadeIn) {
+        if (done) edge.el.removeAttribute("opacity");
+        else edge.el.setAttribute("opacity", e.toFixed(3));
+      }
+    }
+  };
+
+  const current = {
+    session: doc.id,
+    view: state.viewMode,
+    style: mapStyle(),
+    poses: nextPoses,
+    tweens,
+    startedAt: performance.now(),
+    rafId: null as number | null,
+  };
+  motion = current;
+  applyFrame(0);
+  const tick = (now: number) => {
+    if (motion !== current) return;
+    const progress = (now - current.startedAt) / MOTION_MS;
+    if (progress >= 1) {
+      applyFrame(1);
+      current.rafId = null;
+      return;
+    }
+    applyFrame(progress);
+    current.rafId = requestAnimationFrame(tick);
+  };
+  current.rafId = requestAnimationFrame(tick);
+}
+
+interface Drawing {
+  scene: Size;
+  minis: MiniCard[];
+  /** How many cards or cells, the session's own included. */
+  cards: number;
+}
+
+function drawNeurons(doc: MindmapDocument): Drawing | null {
+  const scene = neuronScene(doc, new Set(unseenCards().map((n) => n.id)));
+  if (!scene) return null;
+  setSceneSize(scene.size);
+  nodeBoxes.clear();
+  for (const [id, box] of scene.boxes) nodeBoxes.set(id, box);
+  cellCenters = scene.centers;
+  setHtml(svgEl, scene.html);
+  return { scene: scene.size, minis: scene.minis, cards: scene.boxes.size };
+}
+
+function drawCards(doc: MindmapDocument): Drawing | null {
+  cellCenters = new Map();
+  const nodes = doc.nodes;
+  const nowMs = Date.now();
+  const unseen = new Set(unseenCards().map((n) => n.id));
+  const layout = layoutTree(doc, state.viewMode, getNodeSize, state.collapsed, { centered: state.centered });
+  if (!layout) return null;
+  const { positions, grids, context, branches } = layout;
   // Tab reaches the map at one card, the selected one; the arrow keys go from there.
   const focusable = [...positions.keys()].find((id) => id === state.selectedNodeId) ?? ROOT;
   // Cards in a grid share one edge to its frame, and the tasks in it are numbered in reading order.
@@ -332,7 +440,7 @@ export function renderMap(doc: MindmapDocument | null): void {
     `;
   }
 
-  setHtml(svg, `
+  setHtml(svgEl, `
     <defs>
       <marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path class="flow-arrow-head" d="M 0 1 L 10 5 L 0 9 z"/>
@@ -346,89 +454,7 @@ export function renderMap(doc: MindmapDocument | null): void {
       ${flowLabelsSvg}
     </g>`);
 
-  drawMinimap(scene, miniCards); // before the camera is placed, which updates its outline
-  placeCamera(doc);
-
-  const nextPoses = new Map<string, CardPose>();
-  for (const [id, box] of nodeBoxes) {
-    const parent = nodeById(doc, id)?.parent;
-    nextPoses.set(id, { ...box, ...(parent ? { parent } : {}) });
-  }
-  const tweens = prevPoses && prevPoses.size > 0 ? planCardTweens(prevPoses, nextPoses) : new Map<string, CardTween>();
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const canAnimate = tweens.size > 0 && !reduced && typeof requestAnimationFrame === "function" && typeof svg.animate === "function";
-  if (!canAnimate) {
-    motion = { session: doc.id, view: state.viewMode, centered: state.centered, poses: nextPoses, tweens: new Map(), startedAt: 0, rafId: null };
-    return;
-  }
-
-  const cardEls = new Map<string, SVGGElement>();
-  for (const el of svg.querySelectorAll<SVGGElement>(".node-group[data-node-id]")) {
-    const id = el.dataset.nodeId;
-    if (id !== undefined && tweens.has(id)) cardEls.set(id, el);
-  }
-  const edgeEls: { el: SVGPathElement; from: string; to: string; side: Side; fadeIn: boolean }[] = [];
-  for (const el of svg.querySelectorAll<SVGPathElement>("path.edge[data-edge-from][data-edge-to]")) {
-    const from = el.dataset.edgeFrom;
-    const to = el.dataset.edgeTo;
-    if (from === undefined || to === undefined || (!tweens.has(from) && !tweens.has(to))) continue;
-    const side: Side = el.dataset.edgeSide === "-1" ? -1 : 1;
-    edgeEls.push({ el, from, to, side, fadeIn: tweens.get(to)?.fadeIn ?? false });
-  }
-
-  const applyFrame = (progress: number) => {
-    const e = easeOutCubic(progress);
-    const remain = 1 - e;
-    const done = progress >= 1;
-    for (const [id, tw] of tweens) {
-      const el = cardEls.get(id);
-      if (!el) continue;
-      if (done) {
-        el.removeAttribute("transform");
-        if (tw.fadeIn) el.removeAttribute("opacity");
-      } else {
-        el.setAttribute("transform", `translate(${(tw.fromDx * remain).toFixed(2)} ${(tw.fromDy * remain).toFixed(2)})`);
-        if (tw.fadeIn) el.setAttribute("opacity", e.toFixed(3));
-      }
-    }
-    if (edgeEls.length === 0) return;
-    const poses = done ? nextPoses : currentCardPoses(nextPoses, tweens, progress);
-    for (const edge of edgeEls) {
-      const p = poses.get(edge.from);
-      const c = poses.get(edge.to);
-      if (!p || !c) continue;
-      const left = edge.side === -1;
-      edge.el.setAttribute("d", treeEdgeD(left ? p.x : p.x + p.w, p.y + p.h / 2, left ? c.x + c.w : c.x, c.y + c.h / 2));
-      if (edge.fadeIn) {
-        if (done) edge.el.removeAttribute("opacity");
-        else edge.el.setAttribute("opacity", e.toFixed(3));
-      }
-    }
-  };
-
-  const current = {
-    session: doc.id,
-    view: state.viewMode,
-    centered: state.centered,
-    poses: nextPoses,
-    tweens,
-    startedAt: performance.now(),
-    rafId: null as number | null,
-  };
-  motion = current;
-  applyFrame(0);
-  const tick = (now: number) => {
-    if (motion !== current) return;
-    const progress = (now - current.startedAt) / MOTION_MS;
-    if (progress >= 1) {
-      applyFrame(1);
-      current.rafId = null;
-      return;
-    }
-    applyFrame(progress);
-    current.rafId = requestAnimationFrame(tick);
-  };
-  current.rafId = requestAnimationFrame(tick);
+  return { scene, minis: miniCards, cards: positions.size };
 }
 
 /**
@@ -439,6 +465,14 @@ function followActiveTask(doc: MindmapDocument) {
   const active = latestActiveTask(doc);
   if (active && doc.id === lastActive.session && active.id !== lastActive.task) expandTo(doc, active);
   lastActive = { session: doc.id, task: active?.id };
+}
+
+/** How many cards a drawn card says it's hiding. */
+const foldedCount = (id: string): number => Number(svgEl.querySelector(`.node-group[data-node-id="${CSS.escape(id)}"] .fold-pill.folded text`)?.textContent?.slice(1) ?? 0);
+
+function openRun(run: string): void {
+  openFolded(run);
+  render();
 }
 
 /** Pick a card, the way clicking it does. */
@@ -452,13 +486,18 @@ function pickCard(id: string) {
 }
 
 function toggleFold(id: string) {
-  toggleCollapsed(id);
+  // A branch the neuron map folded by itself, because nothing is working on it, isn't in the saved folds.
+  const foldedByItself = !state.cards && !state.collapsed.has(id) && foldedCount(id) > 0;
+  if (foldedByItself) openFolded(id);
+  else toggleCollapsed(id);
   render();
 }
 
 // The canvas is redrawn on every update, so its events are delegated to the <svg>, which stays.
 svgEl.addEventListener("click", (e) => {
   if (!(e.target instanceof Element)) return;
+  const run = e.target.closest<SVGGElement>(".run-group")?.dataset.run;
+  if (run) return openRun(run);
   const id = e.target.closest<SVGGElement>(".node-group")?.dataset.nodeId;
   if (id && e.target.closest(".fold-pill")) toggleFold(id);
   else if (id) pickCard(id);
@@ -512,18 +551,26 @@ function cardByArrow(doc: MindmapDocument, node: MindmapNode, key: string): stri
 svgEl.addEventListener("keydown", (e) => {
   const doc = state.currentDoc;
   if (!doc || !(e.target instanceof Element) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const run = e.target.closest<SVGGElement>(".run-group")?.dataset.run;
+  if (run && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    return openRun(run);
+  }
   const node = nodeById(doc, e.target.closest<SVGGElement>(".node-group")?.dataset.nodeId ?? "");
   if (!node) return;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
-    const next = cardByArrow(doc, node, e.key);
+    const next = state.cards ? cardByArrow(doc, node, e.key) : cellByArrow(cellCenters, node.id, e.key);
     if (next) focusCard(next);
   } else if (e.key === "Enter" || e.key === " ") {
     pickCard(node.id);
   } else if (e.key === "-" || e.key === "+" || e.key === "=") {
-    const folds = node.type !== "root" && (state.collapsed.has(node.id) || node.children.some((id) => nodeBoxes.has(id)));
-    if (folds && state.collapsed.has(node.id) === (e.key !== "-")) toggleFold(node.id);
+    const isFolded = state.collapsed.has(node.id) || foldedCount(node.id) > 0;
+    const folds = node.type !== "root" && (isFolded || node.children.some((id) => nodeBoxes.has(id)));
+    if (folds && isFolded === (e.key !== "-")) toggleFold(node.id);
   } else {
     return;
   }
   e.preventDefault();
 });
+
+onFontReady(render);

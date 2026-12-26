@@ -264,6 +264,7 @@ function connectSSE() {
       if (payload.type === "questions") {
         setQuestions(payload.id, payload.questions);
         if (payload.id === state.currentDoc?.id) render();
+        else renderOverview(); // its answer boxes
         return;
       }
       if (payload.type === "mindmap_updated") announce(payload);

@@ -9,6 +9,7 @@ import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
 import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
+import { boardSteps } from "./model/board-steps.js";
 import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
 
 /** Where mindmaps are stored: $SYNAPSE_DATA_DIR, or ~/.synapse/data (shared by the MCP server and the viewer). */
@@ -308,6 +309,7 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     activeTask: activeTask?.label,
     blockedTask: blockedTask?.label,
     blockedNote: preview(blockedTask?.notes),
+    steps: boardSteps(doc),
     lastActivity: preview(doc.activityLog[0]?.message),
     fileCount: files.length,
     loggedFileCount: files.filter((f) => !f.autoDetected).length,

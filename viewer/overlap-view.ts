@@ -16,7 +16,7 @@ let compared: { items: readonly MindmapListItem[]; atMs: number; overlaps: Map<s
  * `findOverlaps`, once per change to the list: it's redrawn on every key typed in its search box, and
  * comparing hundreds of busy sessions takes long enough to notice. Every change replaces `state.sessions`.
  */
-function overlapsAmong(items: readonly MindmapListItem[], nowMs: number): Map<string, Overlap[]> {
+export function overlapsAmong(items: readonly MindmapListItem[], nowMs: number): Map<string, Overlap[]> {
   if (compared?.items !== items || nowMs - compared.atMs >= COMPARED_FOR_MS) compared = { items, atMs: nowMs, overlaps: findOverlaps(items, nowMs) };
   return compared.overlaps;
 }

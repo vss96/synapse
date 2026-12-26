@@ -42,6 +42,7 @@ src/
     schema.ts      zod schemas: the source of the data model's types and boundary checks
     node.ts        Creating and attaching nodes
     printable-path.ts  A file path made safe to write into text: control characters escaped
+    board-steps.ts  The steps of a session that the overview board draws
     file-touch.ts  Recording file touches on nodes, and which node they attach to
     file-stats.ts  Merging and aggregating file touches, and auto-detection; no deps, used by the browser
     changed-paths.ts  The files a session changed, as paths to compare sessions by; used by the browser
@@ -51,10 +52,18 @@ viewer/
   app.ts           Entry point (bundled by esbuild to dist/web/app.js): composes render(), toolbar, live events
   state.ts         What the viewer is showing; modules change it and call render()
   canvas.ts        The camera on the page: pan, zoom, bringing cards into view
-  svg-render.ts    Drawing the map, and clicks and keys on it
+  svg-render.ts    Drawing the map as cards, and clicks and keys on it in either style
+  neuron-render.ts  Drawing the map as neurons
+  neuron-layout.ts  Where the neuron style puts steps, code and lines, and what it folds (pure, unit-tested)
+  neuron-shape.ts  Cells and axons as SVG, repeatable by seed (pure, unit-tested)
+  hue.ts           Each session's color (pure)
+  measure.ts       Measuring text for the parts drawn in SVG
+  fonts/           The page's font, Sora, and its license (SIL Open Font License)
   sidebar.ts       The Inspector, Changes and Activity tabs
   sessions.ts      The session list, and opening sessions
   overview.ts      The overview board of every session
+  board-draw.ts    Drawing one session's row on it, its question and the synapse to another session
+  board-cells.ts   Which steps fit in a row, and which rows go side by side (pure, unit-tested)
   peek.ts          The panel that shows where a session on the overview stands, without opening it
   notify.ts        Desktop notifications, behind the bell in the header
   find.ts          The find box
@@ -91,6 +100,7 @@ viewer/
   session-link.ts  The session ID in a URL hash (pure, unit-tested)
   now-next.ts      A session's blocked, active and next tasks, for the Inspector (pure, unit-tested)
   answer.ts        What the answer box knows: who is waiting, what you typed and what became of it (pure, unit-tested)
+  answer-send.ts   Sending an answer, from the Inspector or the overview
   peek-nav.ts      Where the arrow keys go on the overview board (pure, unit-tested)
   session-parts.ts Now / Next and activity entries, shared by the Inspector and peek
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
@@ -140,7 +150,7 @@ Every push to `main` that touches `docs/` deploys the site to GitHub Pages throu
 
 ## Releasing
 
-The package is published to npm as `synapse-mindmap`. It ships `dist/`, `viewer/index.html`, `docs/public/logo.png`, and `docs/public/favicon.png`, plus `README.md`, `LICENSE`, and `package.json`.
+The package is published to npm as `synapse-mindmap`. It ships `dist/`, `viewer/index.html`, `viewer/fonts/`, `docs/public/logo.png`, and `docs/public/favicon.png`, plus `README.md`, `LICENSE`, and `package.json`.
 
 Releases are staged by GitHub Actions ([`.github/workflows/publish.yml`](https://github.com/vss96/synapse/blob/main/.github/workflows/publish.yml)) when a `v*` tag is pushed, and go live once a maintainer approves them:
 

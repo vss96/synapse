@@ -10,6 +10,7 @@ import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-
 import { ROOT, ancestors, subtree } from "./layout.js";
 import { nowNext } from "./now-next.js";
 import {
+  ANSWER_NOTES,
   answerStatus,
   canSend,
   discardReply,
@@ -23,6 +24,7 @@ import {
   startSending,
   type AnswerStatus,
 } from "./answer.js";
+import { MAX_ANSWER, postAnswer } from "./answer-send.js";
 import { overlapNotes } from "./overlap-view.js";
 import { matchingFile } from "./search.js";
 import { markAllSeen } from "./seen-store.js";
@@ -222,9 +224,6 @@ function nowNextHtml(doc: MindmapDocument): string {
   return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
 }
 
-/** The same as MAX_ANSWER_LENGTH in src/model/schema.ts, which the viewer can't import without bundling zod. */
-const MAX_ANSWER = 10_000;
-
 /** The answer box on screen, if there is one. */
 const answerBox = (): HTMLTextAreaElement | null => content.querySelector<HTMLTextAreaElement>("textarea[data-reply]");
 
@@ -249,17 +248,6 @@ function trackOrphan(doc: MindmapDocument | null): void {
   else if (orphan && orphan.view !== view) orphan = null;
 }
 
-const ANSWER_NOTES: Record<AnswerStatus, string> = {
-  open: "The agent is waiting for your answer.",
-  resend: "Your earlier answer did not reach the agent. It's waiting again, so you can send it now.",
-  sending: "Sending…",
-  sent: "Sent. Waiting for the agent to collect it.",
-  unknown: "Sent, but the viewer server is out of reach, so whether the agent collected it isn't known.",
-  delivered: "Delivered to the agent.",
-  missed: "Your answer did not reach the agent: it stopped waiting before collecting it.",
-  taken: "An answer to this question has already been sent.",
-  idle: "No agent is waiting for an answer now, so this can't be sent. Your text is still here.",
-};
 /** What was sent can't be edited: it's what the agent has, or may yet collect. */
 const SENT_STATUSES: readonly AnswerStatus[] = ["sending", "sent", "unknown", "delivered"];
 const DISCARDABLE: readonly AnswerStatus[] = ["idle", "missed", "taken", "delivered"];
@@ -543,25 +531,7 @@ async function copyId(id: string) {
   }
 }
 
-/** Sends what's in the box to the agent. Does nothing if it can't be sent, or is on its way already. */
-async function sendAnswer(mindmapId: string, nodeId: string) {
-  const sending = startSending(mindmapId, nodeId);
-  if (!sending) return;
-  renderSidebar(state.currentDoc);
-  let problem: string | undefined;
-  try {
-    const res = await fetch("/api/answer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mindmapId, nodeId, ...sending }),
-    });
-    if (!res.ok) problem = `Not sent: ${serverJson<{ error?: string }>(await res.text()).error ?? `HTTP ${res.status}`}.`;
-  } catch (err) {
-    problem = `The viewer server didn't answer, so this may not have been sent: ${errorMessage(err)}`;
-  }
-  doneSending(mindmapId, nodeId, problem);
-  renderSidebar(state.currentDoc);
-}
+const sendAnswer = (mindmapId: string, nodeId: string) => postAnswer(mindmapId, nodeId, () => renderSidebar(state.currentDoc));
 
 /** Drops the answer in the box, which takes the box of a task nobody is waiting on with it. */
 function discardAnswer() {

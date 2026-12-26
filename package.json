@@ -28,6 +28,7 @@
   "files": [
     "dist",
     "viewer/index.html",
+    "viewer/fonts",
     "docs/public/logo.png",
     "docs/public/favicon.png"
   ],

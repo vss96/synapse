@@ -47,6 +47,9 @@ const viewport = byId("viewport");
 export const svgEl = byId("svg", SVGSVGElement);
 const findBox = query(".map-search");
 
+/** Zoomed out past this, the neuron style leaves out its finest detail. */
+const FAR_SCALE = 0.5;
+
 let camera: Camera = { scale: 1, tx: 0, ty: 0 };
 let renderedCamera: Camera | null = null;
 let cameraAnim: Animation | null = null;
@@ -123,6 +126,7 @@ function applyTransform(animate = false) {
   const canvas = canvasSize();
   const scene = svgEl.querySelector(".scene");
   scene?.setAttribute("transform", `translate(${tx} ${ty}) scale(${scale})`);
+  svgEl.classList.toggle("far", scale < FAR_SCALE);
   cameraListener(camera, view, canvas);
   const moved = prev !== null && (Math.abs(prev.tx - tx) > 0.5 || Math.abs(prev.ty - ty) > 0.5 || Math.abs(prev.scale - scale) > 0.002);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,7 +171,7 @@ function focusActive(animate = false) {
   const box = nodeBoxes.get(id);
   const view = viewSize();
   // With no active task, keep the root at the left edge so its branches fill the view; centered, they grow both ways.
-  const atLeftEdge = id === ROOT && !state.centered;
+  const atLeftEdge = id === ROOT && !(state.cards && state.centered);
   if (box) camera = centerCamera(atLeftEdge ? box.x - 40 + view.w / 2 : box.x + box.w / 2, box.y + box.h / 2, view);
   applyTransform(animate);
 }
@@ -261,6 +265,26 @@ layoutBtn.onclick = () => {
   render();
 };
 
+const CARDS_KEY = "synapse.cards";
+const styleBtn = byId("style-btn");
+state.cards = remembered(CARDS_KEY) === "1";
+
+function updateStyleButton() {
+  document.body.classList.toggle("cards-map", state.cards); // for the legend
+  styleBtn.setAttribute("aria-pressed", String(state.cards));
+  styleBtn.title = state.cards ? "Draw the map as neurons" : "Draw the map as cards, with every note and file on them";
+  layoutBtn.hidden = !state.cards; // only cards grow from a root
+}
+updateStyleButton();
+
+styleBtn.onclick = () => {
+  state.cards = !state.cards;
+  remember(CARDS_KEY, state.cards);
+  updateStyleButton();
+  requestFreshView();
+  render();
+};
+
 byId("zoom-in").onclick = () => zoomFromCenter(1.2);
 byId("zoom-out").onclick = () => zoomFromCenter(1 / 1.2);
 byId("zoom-fit").onclick = () => fitView(true);
@@ -282,7 +306,7 @@ const overlayObserver = new ResizeObserver(() => {
 // Pointer events, so touch and pen pan the canvas too. Capture keeps the drag going outside it. Only the
 // pointer that started a drag moves it, or a second finger would make the canvas jump between the two.
 viewport.addEventListener("pointerdown", (e) => {
-  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .flow-label, .canvas-bottom, .map-search, .minimap"))) return;
+  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .run-group, .flow-label, .canvas-bottom, .map-search, .minimap"))) return;
   panning = e.pointerId;
   startX = e.clientX; startY = e.clientY;
   startTx = camera.tx; startTy = camera.ty;
