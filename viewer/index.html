@@ -855,6 +855,8 @@
   }
   @media (prefers-reduced-motion: reduce) { .n-transmitter { animation: none; } }
   .axon-link .n-axon, .axon-link .n-bouton { opacity: 0.8; }
+  .axon-link.traced .n-axon, .axon-link.traced .n-bouton { opacity: 1; filter: brightness(1.35); }
+  .axon-link.traced .n-pending { stroke: var(--text); }
   .far .n-dendrites, .far .n-transmitter, .far .link-name { display: none; }
 
   .cell-name, .cell-current, .cell-detail, .link-name, .map-heading { pointer-events: none; }

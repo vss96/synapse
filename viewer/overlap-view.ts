@@ -21,11 +21,14 @@ export function overlapsAmong(items: readonly MindmapListItem[], nowMs: number):
   return compared.overlaps;
 }
 
-/** The warning line for each of the listed sessions, or "". */
-export function overlapLines(items: readonly MindmapListItem[], nowMs: number): (id: string) => string {
+/** A session's warning line, or "". With `among`, only about the other sessions it picks. */
+export type OverlapLine = (id: string, among?: (otherId: string) => boolean) => string;
+
+/** The warning line for each of the listed sessions. */
+export function overlapLines(items: readonly MindmapListItem[], nowMs: number): OverlapLine {
   const overlaps = overlapsAmong(items, nowMs);
-  return (id) => {
-    const said = overlapText(overlaps.get(id) ?? []);
+  return (id, among = () => true) => {
+    const said = overlapText((overlaps.get(id) ?? []).filter((o) => among(o.other.id)));
     return said ? `<div class="overlap-line" title="${escXml(said.detail)}">⚠ ${escXml(said.text)}</div>` : "";
   };
 }

@@ -8,7 +8,7 @@ import { pairRows } from "./board-cells.js";
 import { SYNAPSE_GAP, drawRow, drawSynapse, rowHue, type RowDrawing } from "./board-draw.js";
 import { fileCountText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
-import { overlapLines, overlapsAmong } from "./overlap-view.js";
+import { overlapLines, overlapsAmong, type OverlapLine } from "./overlap-view.js";
 import { renderPeek } from "./peek.js";
 import { pins } from "./pin-store.js";
 import { PIN_MARK, pinnedFirst } from "./pins.js";
@@ -99,7 +99,7 @@ const MIN_STEPS_W = 200;
 const MIN_ROW_H = 136;
 
 /** The rows of one lane, with a synapse between two sessions side by side that changed the same files. */
-function rowsHtml(items: readonly MindmapListItem[], nowMs: number, overlapLine: (id: string) => string): string {
+function rowsHtml(items: readonly MindmapListItem[], nowMs: number, overlapLine: OverlapLine): string {
   const overlaps = overlapsAmong(state.sessions, nowMs);
   const between = (a: string, b: string) => overlaps.get(a)?.find((o) => o.other.id === b);
   const stacked = boardWidth < STACKED_BELOW;
@@ -127,8 +127,10 @@ function rowsHtml(items: readonly MindmapListItem[], nowMs: number, overlapLine:
         const to = { ...lower.current, y: lower.current.y + lowerTop + height + SYNAPSE_GAP };
         synapse = drawSynapse(from, to, shared.files, below.item.title, width);
       }
-      const joined = synapse !== "" || (i > 0 && rows[i - 1]?.pairedWithNext);
-      return cardHtml(item, drawing, { nowMs, top, height: stacked ? null : height, synapse, overlapLine: joined ? `<div class="sr-only">${overlapLine(item.id)}</div>` : overlapLine(item.id) });
+      // The synapse says what the two share, so the warning is only for what else this session shares.
+      const joinedTo = pairedWithNext ? below?.item.id : rows[i - 1]?.pairedWithNext ? rows[i - 1]?.item.id : undefined;
+      const warning = joinedTo === undefined ? overlapLine(item.id) : `<div class="sr-only">${overlapLine(item.id, (id) => id === joinedTo)}</div>${overlapLine(item.id, (id) => id !== joinedTo)}`;
+      return cardHtml(item, drawing, { nowMs, top, height: stacked ? null : height, synapse, overlapLine: warning });
     })
     .join("");
 }
@@ -237,7 +239,7 @@ board.addEventListener("click", (e) => {
 
 function send(box: HTMLTextAreaElement | null | undefined): void {
   const { mindmap, boardReply } = box?.dataset ?? {};
-  if (mindmap !== undefined && boardReply !== undefined) void postAnswer(mindmap, boardReply, renderOverview);
+  if (mindmap !== undefined && boardReply !== undefined) void postAnswer(mindmap, boardReply);
 }
 
 board.addEventListener("input", (e) => {

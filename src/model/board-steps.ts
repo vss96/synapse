@@ -14,12 +14,13 @@ export function tasksInOrder(doc: MindmapDocument): TaskNode[] {
   return visit(Object.values(doc.nodes).find((n) => n.type === "root"));
 }
 
-const latest = (tasks: readonly TaskNode[], status: TaskNode["status"]) =>
+/** The most recently updated task with this status. Of several updated at once, the first in the plan. */
+export const latestWithStatus = (tasks: readonly TaskNode[], status: TaskNode["status"]) =>
   tasks.filter((t) => t.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 
 /** The step the session is at: what it's blocked on, else what it's doing, else what's next, else its last. */
 export function currentStep(tasks: readonly TaskNode[]): TaskNode | undefined {
-  return latest(tasks, "blocked") ?? latest(tasks, "in_progress") ?? tasks.find((t) => t.status === "planned") ?? tasks.at(-1);
+  return latestWithStatus(tasks, "blocked") ?? latestWithStatus(tasks, "in_progress") ?? tasks.find((t) => t.status === "planned") ?? tasks.at(-1);
 }
 
 /** Undefined for a session with no tasks. */

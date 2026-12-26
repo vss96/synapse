@@ -1,7 +1,7 @@
 /** Draws the map in the neuron style: steps and parts of the code as cells, joined by axons. */
 
 import { isTask } from "../src/model/kinds.js";
-import type { MindmapDocument, MindmapNode } from "../src/model/schema.js";
+import type { MindmapDocument, MindmapLink, MindmapNode } from "../src/model/schema.js";
 import type { Box, Size } from "./camera.js";
 import { TYPE_BADGES, toneClass } from "./display.js";
 import { escXml } from "./dom.js";
@@ -78,8 +78,9 @@ function labelSvg(cell: Cell): string {
   const reach = membraneRadius(r, cell.look);
   if (label === "beside") {
     const left = x + 38;
-    const top = y - ((lines.length + 1) * 17) / 2 + 13;
-    return text("cell-name", left, top, lines, 17, "start") + text("cell-detail", left, top + lines.length * 17, [detail], 17, "start");
+    const top = y - ((lines.length + 1 + notes.length) * 17) / 2 + 13;
+    const after = top + lines.length * 17;
+    return text("cell-name", left, top, lines, 17, "start") + text("cell-detail", left, after, [detail], 17, "start") + text("cell-detail node-blocked-note", left, after + 17, notes, 17, "start");
   }
   const under = y + reach + 24;
   const inside = label === "inside";
@@ -137,6 +138,7 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
   const runById = new Map<string, FoldedRun>(runs.map((run) => [run.id, run]));
   const cellById = new Map<string, Cell>(cells);
   const endOf = (id: string): AxonEnd | undefined => {
+    if (id === ROOT) return { x: title.x + 6, y: title.y + title.h + 8, reach: 4 }; // just under the title
     const cell = cellById.get(id);
     if (cell) return { x: cell.x, y: cell.y, reach: membraneRadius(cell.r, cell.look) };
     const run = runById.get(id);
@@ -164,8 +166,8 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
     const cell = cellById.get(id);
     return cell?.look === "hot" ? "hot" : "";
   };
-  const drawAxon = ({ connection: { kind, from, to }, shape }: (typeof axons)[number]) =>
-    `<g class="axon axon-${kind} ${classOf(from)}">${shape.svg}</g>`.replace("<g ", `<g data-axon-to="${escXml(to)}" `);
+  const drawAxon = ({ connection: { kind, from, to, link }, shape }: (typeof axons)[number]) =>
+    `<g class="axon axon-${kind} ${classOf(from)}" data-axon-to="${escXml(to)}" ${link ? linkEnds(link) : ""}>${shape.svg}</g>`;
 
   let cellEls = "";
   const minis: MiniCard[] = [];
@@ -235,7 +237,7 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
     });
     const name = kind === "done" ? `${count} earlier steps, done` : `${count} later steps`;
     minis.push({ box: shift(run.box), tone: kind === "done" ? toneClass("completed") : "" });
-    cellEls += `<g class="run-group ${highlighted ? "file-highlighted" : ""}" data-run="${id}" data-focus="${id}" role="button" tabindex="0" aria-label="${name}. Show them">
+    cellEls += `<g class="run-group ${highlighted ? "file-highlighted" : ""}" data-run="${id}" data-first="${escXml(members[0] ?? "")}" data-focus="${id}" role="button" tabindex="0" aria-label="${name}. Show them">
       <title>Show them</title>
       <circle class="cell-halo" cx="${x}" cy="${y}" r="${r * 1.2 + 8}"/>
       <g transform="translate(${x} ${y})">${cellSvg({ seed: `${doc.id}${id}`, r, look: kind === "done" ? "group" : "next", dendrites: freeAngles([215, 255, 300, 335], taken.get(id) ?? [], 3, 30), arms: arms.get(id) ?? [] })}</g>
@@ -245,7 +247,7 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
     </g>`;
   }
 
-  const labels = linkLabels(doc, axons, [...cells.values()].map((c) => c.box));
+  const labels = linkLabels(axons, [title, ...[...cells.values()].map((c) => c.box)]);
   const heading = codeHeading ? `<text class="map-heading" x="${codeHeading.x}" y="${codeHeading.y}">The code it touches</text>` : "";
   const hue = hueOf(doc.id);
   return {
@@ -270,18 +272,17 @@ function treeItem(node: MindmapNode, depth: number, selected: boolean, focusable
   return `data-node-id="${escXml(node.id)}" data-focus="node:${escXml(node.id)}" role="treeitem" tabindex="${focusable ? 0 : -1}" aria-level="${depth + 1}" aria-selected="${selected}" aria-label="${escXml(name)}" ${hidden === undefined ? "" : `aria-expanded="${hidden === 0}"`}`;
 }
 
+/** What pointing at a link, or its name, traces it by. */
+const linkEnds = (link: MindmapLink) => `data-link="${escXml(link.id)}" data-from="${escXml(link.from)}" data-to="${escXml(link.to)}"`;
+
 /** The names of the agent's links, moved off each other and off the cells. */
-function linkLabels(doc: MindmapDocument, axons: readonly { connection: Connection; shape: Axon }[], cellBoxes: readonly Box[]): string {
+function linkLabels(axons: readonly { connection: Connection; shape: Axon }[], cellBoxes: readonly Box[]): string {
   const placed: Box[] = [];
   const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const links = [...doc.links];
   return axons
     .flatMap(({ connection, shape }) => {
-      if (connection.kind !== "link") return [];
-      const i = links.findIndex((l) => l.from === connection.from && l.to === connection.to);
-      const link = links[i];
+      const { link } = connection;
       if (!link) return [];
-      links.splice(i, 1);
       const label = pillLabel(link.label);
       const w = measures.detail(label) + 8;
       const at = ([dx, dy]: readonly [number, number]): Box => ({ x: shape.middle.x - w / 2 + dx, y: shape.middle.y - 26 + dy, w, h: 18 });
@@ -291,7 +292,7 @@ function linkLabels(doc: MindmapDocument, axons: readonly { connection: Connecti
       const spots = [[0, 0], [0, 34], [0, -20], [beside, 17], [-beside, 17], [0, 54], [0, -40], [0, 74]] as const;
       const box = spots.map(at).find(clear) ?? at([0, 0]);
       placed.push(box);
-      return `<g class="flow-label" data-link="${escXml(link.id)}" data-from="${escXml(link.from)}" data-to="${escXml(link.to)}"><title>${escXml(link.notes ? `${link.label}\n\n${link.notes}` : link.label)}</title><text class="link-name" text-anchor="middle" x="${box.x + w / 2}" y="${box.y + 13}">${escXml(label)}</text></g>`;
+      return `<g class="flow-label" ${linkEnds(link)}><title>${escXml(link.notes ? `${link.label}\n\n${link.notes}` : link.label)}</title><rect class="cell-hit" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/><text class="link-name" text-anchor="middle" x="${box.x + w / 2}" y="${box.y + 13}">${escXml(label)}</text></g>`;
     })
     .join("");
 }

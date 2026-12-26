@@ -488,8 +488,9 @@ function pickCard(id: string) {
 function toggleFold(id: string) {
   // A branch the neuron map folded by itself, because nothing is working on it, isn't in the saved folds.
   const foldedByItself = !state.cards && !state.collapsed.has(id) && foldedCount(id) > 0;
-  if (foldedByItself) openFolded(id);
-  else toggleCollapsed(id);
+  // And one unfolded by hand mustn't fold itself again right away.
+  if (foldedByItself || state.collapsed.has(id)) openFolded(id);
+  if (!foldedByItself) toggleCollapsed(id);
   render();
 }
 
@@ -517,7 +518,7 @@ function traceLink(link: SVGElement | null | undefined) {
 }
 
 svgEl.addEventListener("mouseover", (e) => {
-  if (e.target instanceof Element) traceLink(e.target.closest<SVGElement>(".flow-label, .flow-link"));
+  if (e.target instanceof Element) traceLink(e.target.closest<SVGElement>("[data-link]"));
 });
 svgEl.addEventListener("mouseleave", () => traceLink(null));
 
@@ -551,10 +552,13 @@ function cardByArrow(doc: MindmapDocument, node: MindmapNode, key: string): stri
 svgEl.addEventListener("keydown", (e) => {
   const doc = state.currentDoc;
   if (!doc || !(e.target instanceof Element) || e.metaKey || e.ctrlKey || e.altKey) return;
-  const run = e.target.closest<SVGGElement>(".run-group")?.dataset.run;
+  const { run, first } = e.target.closest<SVGGElement>(".run-group")?.dataset ?? {};
   if (run && (e.key === "Enter" || e.key === " ")) {
     e.preventDefault();
-    return openRun(run);
+    openRun(run);
+    // The run is gone, so the keyboard goes on from the first step it held.
+    if (first) focusCard(first);
+    return;
   }
   const node = nodeById(doc, e.target.closest<SVGGElement>(".node-group")?.dataset.nodeId ?? "");
   if (!node) return;

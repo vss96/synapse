@@ -6,6 +6,7 @@
 
 import { isFileEvent } from "../src/model/file-stats.js";
 import type { MindmapDocument, MindmapListItem } from "../src/model/schema.js";
+import { LANES } from "./agent-lanes.js";
 import { toneClass } from "./display.js";
 import { byId, errorMessage, escXml, isTyping, serverJson, setHtml } from "./dom.js";
 import { nowNext } from "./now-next.js";
@@ -60,7 +61,8 @@ document.addEventListener("keydown", () => (pointing = false), true);
 const cardOf = (id: string) => board.querySelector<HTMLElement>(`.agent-card[data-session-id="${CSS.escape(id)}"]`);
 
 function boardCards(): BoardCards {
-  return [...board.querySelectorAll(".overview-lane")].map((lane) => [...lane.querySelectorAll<HTMLElement>(".agent-card")].flatMap((card) => card.dataset.sessionId ?? []));
+  // Every lane, though an empty one isn't drawn, so a lane keeps its place when another empties.
+  return LANES.map((lane) => [...board.querySelectorAll<HTMLElement>(`.lane-${lane} .agent-card`)].flatMap((card) => card.dataset.sessionId ?? []));
 }
 
 /** Point out the peeked card. The board is redrawn often, so this runs after every redraw. */

@@ -57,7 +57,7 @@ You don't have to watch the overview to notice a stuck agent:
 Agents working on one repository at once, usually each in its own worktree, can be heading for a merge conflict. The viewer warns you when two sessions have changed the same file:
 
 - On the overview, two sessions in the same lane that changed the same file are put one under the other, joined by a coral synapse that names the file. Each session is joined to one other at most, and sessions waiting on you aren't joined.
-- Otherwise the session's row on the overview says, as its row in the session list always does, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
+- For anything a synapse doesn't show, the session's row on the overview says, as its row in the session list always does, for example, **⚠ 2 files also changed in “Speed up search”**. Hover over it for the file names.
 - In the [Changes tab](#changes-tab), each such file says **⚠ Also changed in** with a link to each other session.
 
 It means only that both sessions changed the file, not that their changes conflict. It doesn't move a session into **Needs you**, and there's no notification.

@@ -17,6 +17,7 @@ describe("neighbourCard", () => {
     expect(neighbourCard(after, { lane: 0, row: 1 }, "ArrowUp", true)).toBe("a");
     expect(neighbourCard([["a"]], { lane: 0, row: 3 }, "ArrowUp", true)).toBe("a");
     expect(neighbourCard([["a"]], { lane: 0, row: 1 }, "ArrowDown", true)).toBeUndefined();
+    expect(neighbourCard([[], ["d", "e"]], { lane: 0, row: 2 }, "ArrowDown", true)).toBe("d");
     expect(neighbourCard([["a"], ["d", "e"]], { lane: 0, row: 1 }, "ArrowRight", true)).toBe("e");
   });
 

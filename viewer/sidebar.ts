@@ -531,8 +531,6 @@ async function copyId(id: string) {
   }
 }
 
-const sendAnswer = (mindmapId: string, nodeId: string) => postAnswer(mindmapId, nodeId, () => renderSidebar(state.currentDoc));
-
 /** Drops the answer in the box, which takes the box of a task nobody is waiting on with it. */
 function discardAnswer() {
   const { mindmap, reply } = answerBox()?.dataset ?? {};
@@ -561,7 +559,7 @@ content.addEventListener("click", (e) => {
     void copyId(el.dataset.copy);
   } else if (el.dataset.sendAnswer !== undefined) {
     const mindmap = answerBox()?.dataset.mindmap;
-    if (mindmap !== undefined) void sendAnswer(mindmap, el.dataset.sendAnswer);
+    if (mindmap !== undefined) void postAnswer(mindmap, el.dataset.sendAnswer);
   } else if (el.dataset.discardReply !== undefined) {
     discardAnswer();
   } else if (el.dataset.kind !== undefined) {
@@ -633,7 +631,7 @@ content.addEventListener("keydown", (e) => {
   const { mindmap, reply } = e.target.dataset;
   if (mindmap === undefined || reply === undefined) return;
   e.preventDefault();
-  void sendAnswer(mindmap, reply);
+  void postAnswer(mindmap, reply);
 });
 
 content.addEventListener("input", onFileFilter);

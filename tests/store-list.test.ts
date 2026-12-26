@@ -86,6 +86,16 @@ describe("listing stored mindmaps", () => {
     }
   });
 
+  it("names the same blocked task as the board's steps when two were updated at once", async () => {
+    const doc = emptyDoc("mm_tie", "Tie");
+    const first = addChild(doc, { type: "plan", label: "First" });
+    const at = Timestamp.parse("2026-01-01T00:00:00.000Z");
+    addChild(doc, { type: "task", label: "Added first", status: "blocked", id: "later" }).updatedAt = at;
+    addChild(doc, { type: "task", label: "Earlier in the plan", status: "blocked", id: "nested", parent: first.id }).updatedAt = at;
+    await store.save(doc);
+    expect(await store.summaryOf("mm_tie")).toMatchObject({ blockedTask: "Earlier in the plan", steps: { current: "nested" } });
+  });
+
   it("summarizes the latest blocked task, why, and the latest activity, bounded", async () => {
     const doc = emptyDoc("mm_blocked", "Blocked");
     addChild(doc, { type: "task", label: "Older", status: "blocked", notes: "old reason" }).updatedAt = Timestamp.parse("2026-01-01T00:00:00.000Z");

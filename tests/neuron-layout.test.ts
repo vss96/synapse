@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { NodeId, now, type MindmapDocument } from "../src/model/schema.js";
+import { LinkId, NodeId, ROOT_ID, now, type MindmapDocument } from "../src/model/schema.js";
 import type { Box } from "../viewer/camera.js";
 import { cellByArrow, doneRun, laterRun, layoutNeurons, type NeuronLayout, type NeuronOptions } from "../viewer/neuron-layout.js";
 import { axon, cellSvg, freeAngles } from "../viewer/neuron-shape.js";
@@ -57,6 +57,39 @@ describe("layoutNeurons", () => {
     expect(layout.cells.size).toBe(4);
     expect(lay(doc, { opened: new Set([doneRun, laterRun]) }).cells.size).toBe(13);
     expect(lay(steps(emptyDoc(), 3, 1, 3)).runs).toEqual([]);
+  });
+
+  it("keeps a phase in sight while something in it is under way or blocked, whatever its own status", () => {
+    const doc = steps(emptyDoc(), 0, 0, 9);
+    addChild(doc, { type: "task", label: "Inside", id: "inside", status: "in_progress", parent: NodeId.parse("s4") });
+    const layout = lay(doc);
+    expect(cell(layout, "inside").look).toBe("now");
+    expect(layout.runs.map((r) => r.id)).toEqual([]);
+  });
+
+  it("ignores files a step only read, when joining it to the code", () => {
+    const doc = steps(emptyDoc(), 0, 1, 0);
+    addChild(doc, { type: "component", label: "API", id: "api" }).files.push(touch("src/api.ts"));
+    doc.nodes[NodeId.parse("s0")]?.files.push({ ...touch("src/api.ts"), action: "read" });
+    expect(lay(doc).connections).toEqual([]);
+  });
+
+  it("draws a link to or from the session itself, but not one to a folded step", () => {
+    const doc = steps(emptyDoc(), 9, 1, 0);
+    addChild(doc, { type: "component", label: "API", id: "api" });
+    const [api, folded] = [NodeId.parse("api"), NodeId.parse("s0")];
+    for (const [from, to] of [[ROOT_ID, api], [api, ROOT_ID], [ROOT_ID, folded]] as const) doc.links.push({ id: LinkId.parse(`l_${doc.links.length}`), from, to, label: "uses", style: "solid" });
+    const links = lay(doc).connections.flatMap((c) => c.link ?? []);
+    expect(links.map((l) => [l.from, l.to])).toEqual([[ROOT_ID, api], [api, ROOT_ID]]);
+  });
+
+  it("shows what a nested step is blocked on, with room for it", () => {
+    const doc = steps(emptyDoc(), 0, 1, 0);
+    addChild(doc, { type: "task", label: "Ask", id: "ask", status: "blocked", notes: "Redis or Postgres?", parent: NodeId.parse("s0") });
+    const withNotes = cell(lay(doc), "ask");
+    expect(withNotes.notes.join(" ")).toBe("Redis or Postgres?");
+    delete doc.nodes[NodeId.parse("ask")]?.notes;
+    expect(withNotes.box.h).toBeGreaterThan(cell(lay(doc), "ask").box.h);
   });
 
   it("folds the branches nothing is working on when there are many parts", () => {

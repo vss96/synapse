@@ -9,8 +9,8 @@ import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
 import { isFinished } from "./model/file-touch.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
-import { boardSteps } from "./model/board-steps.js";
-import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type TaskNode, type UnreadableMindmap } from "./model/schema.js";
+import { boardSteps, latestWithStatus, tasksInOrder } from "./model/board-steps.js";
+import { MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
 
 /** Where mindmaps are stored: $SYNAPSE_DATA_DIR, or ~/.synapse/data (shared by the MCP server and the viewer). */
 export function getDataDir(): string {
@@ -277,10 +277,6 @@ const MAX_PREVIEW_TEXT = 240;
 
 const preview = (text: string | undefined) => (text && text.length > MAX_PREVIEW_TEXT ? `${text.slice(0, MAX_PREVIEW_TEXT - 1)}…` : text);
 
-/** The most recently updated task with this status. */
-const latestWithStatus = (tasks: readonly TaskNode[], status: TaskStatus) =>
-  tasks.filter((n) => n.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-
 /** The paths a session under way changed, and where they are: what it takes to compare it with others. */
 function comparison(doc: MindmapDocument, nodes: MindmapDocument["nodes"][NodeId][]): Pick<MindmapListItem, "changedPaths" | "detectedPaths" | "checkout"> {
   if (doc.archivedAt || isFinished(doc)) return {};
@@ -292,8 +288,10 @@ function summarize(doc: MindmapDocument): MindmapListItem {
   const nodes = Object.values(doc.nodes);
   const tasks = nodes.filter(isTask);
   const files = [...aggregateFiles(nodes).values()];
-  const activeTask = latestWithStatus(tasks, "in_progress");
-  const blockedTask = latestWithStatus(tasks, "blocked");
+  // In the plan's order, as in boardSteps: the question shown and the task it's answered on must be the same one.
+  const ordered = tasksInOrder(doc);
+  const activeTask = latestWithStatus(ordered, "in_progress");
+  const blockedTask = latestWithStatus(ordered, "blocked");
   return {
     id: doc.id,
     title: doc.title,

@@ -5,8 +5,8 @@
  * unit-tested without a DOM.
  */
 
-import { isConcept, isTask } from "../src/model/kinds.js";
-import type { MindmapDocument, MindmapNode, NodeId } from "../src/model/schema.js";
+import { isConcept, isTask, type TaskStatus } from "../src/model/kinds.js";
+import type { MindmapDocument, MindmapLink, MindmapNode, NodeId } from "../src/model/schema.js";
 import type { Box } from "./camera.js";
 import { ROOT, drawnChildren, isHldBranchNode, latestActiveTask, nodesInView, subtree, type ViewMode } from "./layout.js";
 import { membraneRadius, type Look, type Point } from "./neuron-shape.js";
@@ -54,6 +54,8 @@ export interface Connection {
   via: Point[];
   pending: boolean;
   live: boolean;
+  /** The agent's own link this draws, if it does. */
+  link?: MindmapLink;
 }
 
 export interface NeuronLayout {
@@ -116,6 +118,8 @@ export function lookOf(node: MindmapNode): Look {
   return node.type === "hypothesis" ? "next" : "done";
 }
 
+const isActive = (node: MindmapNode) => isTask(node) && (node.status === "in_progress" || node.status === "blocked");
+
 /** The parts of the code sharing a changed file with each task: what the task is working on. */
 export function workedOn(doc: MindmapDocument, drawn: ReadonlySet<NodeId>): Map<NodeId, NodeId[]> {
   const parts = Object.values(doc.nodes).filter((n) => drawn.has(n.id) && isConcept(n));
@@ -125,7 +129,8 @@ export function workedOn(doc: MindmapDocument, drawn: ReadonlySet<NodeId>): Map<
   for (const task of Object.values(doc.nodes)) {
     if (!isTask(task) || !drawn.has(task.id)) continue;
     const shared = new Map<NodeId, number>();
-    for (const { path } of task.files) for (const id of byFile.get(path) ?? []) shared.set(id, (shared.get(id) ?? 0) + 1);
+    // Reading a file isn't working on it, though a part may well log one it's only read.
+    for (const { path, action } of task.files) if (action !== "read") for (const id of byFile.get(path) ?? []) shared.set(id, (shared.get(id) ?? 0) + 1);
     // Past work points at the one part it changed most, so finished steps don't bury the current one in lines.
     const most = [...shared].sort((a, b) => b[1] - a[1]).map(([id]) => id);
     const shown = most.slice(0, task.status === "in_progress" ? 3 : 1);
@@ -135,10 +140,11 @@ export function workedOn(doc: MindmapDocument, drawn: ReadonlySet<NodeId>): Map<
 }
 
 /** The runs of top-level steps to fold: finished ones before the last, and planned ones well after it. */
-export function foldRuns(steps: readonly MindmapNode[], opened: ReadonlySet<string>): { done: MindmapNode[]; later: MindmapNode[] } {
+export function foldRuns(doc: MindmapDocument, steps: readonly MindmapNode[], opened: ReadonlySet<string>): { done: MindmapNode[]; later: MindmapNode[] } {
   if (steps.length <= MAX_STEPS) return { done: [], later: [] };
-  const finished = (n: MindmapNode) => !isTask(n) || n.status === "completed";
-  const planned = (n: MindmapNode) => !isTask(n) || n.status === "planned";
+  // A phase's own status can lag behind the steps in it, and one with work going on inside must stay in sight.
+  const all = (status: TaskStatus) => (n: MindmapNode) => subtree(doc, n).every((s) => !isTask(s) || s.status === status);
+  const [finished, planned] = [all("completed"), all("planned")];
   const firstOpen = steps.findIndex((n) => !finished(n));
   const done = steps.slice(0, Math.max(0, (firstOpen < 0 ? steps.length - KEEP_NEXT : firstOpen) - KEEP_DONE));
   let lastBusy = steps.length - 1;
@@ -171,7 +177,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
   const manyParts = parts.flatMap((n) => subtree(doc, n)).filter((n) => drawn.has(n.id)).length > MAX_PARTS;
   /** Folded by hand, or because nothing is working on it in a session with many parts. */
   const isFolded = (node: MindmapNode, topPart: boolean) =>
-    collapsed.has(node.id) || (topPart && manyParts && !opened.has(node.id) && !subtree(doc, node).some((n) => busy.has(n.id)));
+    collapsed.has(node.id) || (topPart && manyParts && !opened.has(node.id) && !subtree(doc, node).some((n) => busy.has(n.id) || isActive(n)));
 
   interface Block {
     node: MindmapNode;
@@ -198,6 +204,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     look: Look;
     lines: string[];
     detail: string;
+    notes: string[];
     h: number;
   }
 
@@ -209,12 +216,17 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     return folded;
   }
 
+  /** What a blocked step is waiting on. */
+  const waitingOn = (node: MindmapNode, width: number): string[] =>
+    isTask(node) && node.status === "blocked" && node.notes ? fit(node.notes.replace(/\s+/g, " ").trim(), width, 3, "detail") : [];
+
   function outline(node: MindmapNode, depth: number): Row[] {
     return drawnChildren(doc, node, drawn).flatMap((child) => {
       const look = lookOf(child);
       const r = look === "now" || (look === "hot" && isTask(child)) ? RADIUS.smallNow : RADIUS.small;
       const lines = fit(child.label, LABEL_W - 14, 2, "name");
-      const row: Row = { node: child, parent: node.id, depth, r, look, lines, detail: detailOf(child), h: Math.max(2 * r + 26, (lines.length + 1) * LINE_H + 18) };
+      const notes = waitingOn(child, LABEL_W - 14);
+      const row: Row = { node: child, parent: node.id, depth, r, look, lines, detail: detailOf(child), notes, h: Math.max(2 * r + 26, (lines.length + 1) * LINE_H + notes.length * NOTE_LINE_H + 18) };
       return [row, ...(fold(child, false) ? [] : outline(child, depth + 1))];
     });
   }
@@ -225,7 +237,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     const big = step && (look === "now" || look === "hot");
     const r = big ? RADIUS.big : busy.has(node.id) ? RADIUS.busy : look === "next" ? RADIUS.next : RADIUS.done;
     const lines = big ? fit(node.label, r * 1.6, 4, "current") : fit(node.label, LABEL_W, 3, "name");
-    const notes = step && node.status === "blocked" && node.notes ? fit(node.notes.replace(/\s+/g, " ").trim(), LABEL_W + 14, 3, "detail") : [];
+    const notes = waitingOn(node, LABEL_W + 14);
     const folded = fold(node, !step && isHldBranchNode(doc, node));
     const rows = folded ? [] : outline(node, 1);
     const labelH = membraneRadius(r, look) + LABEL_GAP + ((big ? 0 : lines.length) * LINE_H + LINE_H) + notes.length * NOTE_LINE_H;
@@ -247,7 +259,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
       const cy = rowTop + row.h / 2;
       const smallReach = membraneRadius(row.r, row.look);
       cells.set(row.node.id, {
-        id: row.node.id, node: row.node, x: cx, y: cy, r: row.r, look: row.look, label: "beside", lines: row.lines, detail: row.detail, notes: [], depth: row.depth + 1, gutter,
+        id: row.node.id, node: row.node, x: cx, y: cy, r: row.r, look: row.look, label: "beside", lines: row.lines, detail: row.detail, notes: row.notes, depth: row.depth + 1, gutter,
         box: { x: cx - smallReach - 4, y: rowTop + 3, w: smallReach + 4 + RADIUS.smallNow * 1.2 + 12 + LABEL_W - 14, h: row.h - 6 },
       });
       const parent = cells.get(row.parent);
@@ -261,7 +273,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
 
   // ── The plan: one row, its cells' middles on one line ──
   const planBlocks = new Map(steps.map((node) => [node.id, block(node)]));
-  const folded = foldRuns(steps, opened);
+  const folded = foldRuns(doc, steps, opened);
   const runOf = new Map([...folded.done.map((n) => [n.id, doneRun] as const), ...folded.later.map((n) => [n.id, laterRun] as const)]);
   const shownBlocks = [...planBlocks.values()].filter((b) => !runOf.has(b.node.id));
   for (const n of [...folded.done, ...folded.later]) for (const below of subtree(doc, n)) branches.delete(below.id);
@@ -295,7 +307,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
 
   // ── The code: packed into columns, each part near what works on it or links to it ──
   const partBlocks = parts.map(block);
-  const topOf = new Map<string, string>();
+  const topOf = new Map<string, NodeId>();
   for (const node of top) for (const n of subtree(doc, node)) topOf.set(n.id, node.id);
   const related = new Map<string, Set<string>>();
   const relate = (a: string, b: string) => {
@@ -350,6 +362,23 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     if (Math.abs(dx) > PITCH * 1.5) return [{ x: a.x + dx / 2, y: a.y + dy / 2 - Math.min(140, 60 + Math.abs(dx) * 0.12) }];
     return [];
   }
+  /** From the title, over the plan or down the left of it, then down the left of the cell's column. */
+  function fromTitle(to: Cell): Point[] {
+    const column = cells.get(topOf.get(to.id) ?? to.id) ?? to;
+    const beside = column.x - PITCH / 2 - 6;
+    const inCode = isHldBranchNode(doc, column.node) && steps.length > 0;
+    const deep = to !== column || to.y > (inCode ? codeTop : 0) + 220;
+    const margin = -34;
+    // The first column is right beside the margin, so there's nothing to go around.
+    if (deep && beside < 0) return [{ x: margin, y: TITLE_H + 40 }, { x: margin, y: to.y - 50 }];
+    const level = inCode ? planBottom + 14 + (lane++ % 4) * 14 : TITLE_H + 14;
+    const across = { x: Math.max(beside, 30), y: level };
+    return [
+      ...(inCode ? [{ x: margin, y: TITLE_H + 40 }, { x: margin, y: level - 40 }, { x: margin + 30, y: level }] : []),
+      across,
+      ...(deep ? [{ x: beside, y: to.y - 50 }] : []),
+    ];
+  }
   const connected = new Set<string>();
   for (const link of doc.links) connected.add(`${link.from} ${link.to}`);
   for (const [task, ids] of work) {
@@ -362,9 +391,11 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     }
   }
   for (const link of doc.links) {
+    if (link.from === link.to) continue;
     const [a, b] = [cells.get(link.from), cells.get(link.to)];
-    if (!a || !b || a === b) continue;
-    connections.push({ kind: "link", from: a.id, to: b.id, via: around(a, b), pending: link.style === "dashed", live: link.style === "animated" });
+    // The title stands for the root, which has no cell.
+    const via = a && b ? around(a, b) : link.from === ROOT && b ? fromTitle(b) : link.to === ROOT && a ? fromTitle(a).reverse() : null;
+    if (via) connections.push({ kind: "link", from: link.from, to: link.to, via, pending: link.style === "dashed", live: link.style === "animated", link });
   }
 
   return {

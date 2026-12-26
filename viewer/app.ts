@@ -13,6 +13,7 @@ import { updateMapSearchCount } from "./find.js";
 import { VIEW_MODES, finishedBranches } from "./layout.js";
 import { readMindmapDocument } from "./local-file.js";
 import { attentionChange, tabTitle } from "./agent-lanes.js";
+import { openFolded } from "./neuron-render.js";
 import { notify } from "./notify.js";
 import { overlapNotesStale } from "./overlap-view.js";
 import { renderOverview } from "./overview.js";
@@ -143,6 +144,8 @@ setInterval(() => {
 foldBtn.onclick = () => {
   const doc = state.currentDoc;
   if (!doc) return;
+  // The neuron map mustn't fold a quiet branch by itself right after you unfold it.
+  state.collapsed.forEach(openFolded);
   state.collapsed = new Set(state.collapsed.size > 0 ? [] : finishedBranches(doc));
   saveCollapsed();
   render();

@@ -9,7 +9,7 @@ import path from "node:path";
 import { Window } from "happy-dom";
 import { z } from "zod";
 import { boardSteps } from "../src/model/board-steps.js";
-import { MindmapId, NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
+import { LinkId, MindmapId, NodeId, Timestamp, now, type MindmapDocument, type MindmapListItem } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -1391,13 +1391,58 @@ describe("viewer page", () => {
       await page.settle();
       expect(page.document.querySelector(cell("mm_long_2"))).toBeNull();
       expect(page.document.querySelector('[data-run="run:done"] .run-count')?.textContent).toBe("7");
+      const run = page.document.querySelector('[data-run="run:done"]');
+      if (!(run instanceof page.window.SVGElement)) throw new Error("no folded steps");
+      run.focus();
       page.press('[data-run="run:done"]', "Enter");
       expect(page.document.querySelector(cell("mm_long_2"))).not.toBeNull();
+      // The keyboard stays on the map, at the first step that was folded.
+      expect(page.document.activeElement?.getAttribute("data-node-id")).toBe("mm_long_0");
 
       const other = openViewer({ docs: [long("mm_long")] });
       await other.settle();
       other.type("#map-search", "Step 3");
       expect(selected(other)).toBe("mm_long_3");
+    });
+
+    it("traces a link from its line or its name", async () => {
+      const doc = emptyDoc("mm_one", "Links");
+      const [from, to] = ["api", "store"].map((id) => addChild(doc, { type: "component", label: id, id }).id);
+      if (!from || !to) throw new Error("two parts were added");
+      doc.links.push({ id: LinkId.parse("l_1"), from, to, label: "saves to", style: "solid" });
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      const traced = () => [...page.document.querySelectorAll(".node-group.traced")].map((el) => el.getAttribute("data-node-id")).sort();
+      const pointAt = (selector: string) => page.document.querySelector(selector)?.dispatchEvent(new page.window.MouseEvent("mouseover", { bubbles: true }));
+      for (const part of [".axon-link .n-axon", ".flow-label .cell-hit"]) {
+        pointAt(part);
+        expect(traced()).toEqual(["api", "store"]);
+        pointAt(cell("root"));
+        expect(traced()).toEqual([]);
+      }
+    });
+
+    it("unfolds a branch folded by hand in one go, even one it would fold by itself", async () => {
+      const doc = emptyDoc("mm_one", "Big");
+      for (const part of ["a", "b"]) {
+        const { id } = addChild(doc, { type: "component", label: part, id: part });
+        for (let i = 0; i < 8; i++) addChild(doc, { type: "component", label: `${part}${i}`, id: `${part}${i}`, parent: id });
+      }
+      const page = openViewer({ docs: [doc, plan("mm_two")] });
+      await page.settle();
+      const pill = `${cell("a")} .fold-pill`;
+      const shown = () => page.document.querySelector(cell("a0")) !== null;
+      expect(shown()).toBe(false);
+      page.click(pill);
+      expect(shown()).toBe(true);
+      page.click(pill); // folded by hand now, which is saved
+      for (const id of ["mm_two", "mm_one"]) {
+        page.click(`.session-item[data-session-id="${id}"]`);
+        await page.settle();
+      }
+      expect(shown()).toBe(false);
+      page.click(pill);
+      expect(shown()).toBe(true);
     });
 
     it("escapes names, and shows what a blocked step is waiting on", async () => {
@@ -1989,6 +2034,45 @@ describe("viewer page", () => {
         expect(before?.value).toBe("Post");
       });
 
+      it("shows why it wasn't sent in the Inspector too, if you've gone there meanwhile", async () => {
+        const { page, write } = await asked();
+        page.server.refuseAnswer = "Too late";
+        page.server.hold("/api/answer");
+        write("Postgres");
+        page.click("[data-board-send]");
+        page.click('.agent-card[data-session-id="mm_one"]');
+        await page.settle();
+        page.click('.node-group[data-node-id="mm_one_first"]');
+        page.server.release("/api/answer");
+        await page.settle();
+        expect(page.document.querySelector("#sidebar-content")?.textContent).toContain("Not sent: Too late.");
+      });
+
+      it("keeps the caret when its session moves up the lane", async () => {
+        const [one, two] = [plan("mm_one"), plan("mm_two")];
+        const items = [one, two].map((doc) => {
+          for (const node of Object.values(doc.nodes)) if (node.label === "First" && node.type === "task") node.status = "blocked";
+          return listItem(doc, { blockedTasks: 1, blockedTask: "First", blockedNote: "Which?", steps: boardSteps(doc) });
+        });
+        const page = openViewer({ docs: [one, two], items, hash: "#overview" });
+        await page.settle();
+        page.emit({ type: "questions", id: "mm_two", questions: { mm_two_first: { id: "q_2", state: "open" } } });
+        await page.settle();
+        const box = page.document.querySelector("[data-board-reply]");
+        if (!(box instanceof page.window.HTMLTextAreaElement)) throw new Error("no answer box");
+        box.focus();
+        box.value = "Postgres";
+        box.dispatchEvent(new page.window.Event("input", { bubbles: true }));
+        box.setSelectionRange(2, 4);
+        const later = Timestamp.parse(new Date(Date.now() + 5000).toISOString());
+        page.emit({ type: "mindmap_updated", id: "mm_two", item: { ...listItem(two), ...items[1], updatedAt: later } });
+        await page.settle();
+        expect(lane(page, "blocked")).toEqual(["mm_two", "mm_one"]);
+        const now = page.document.activeElement;
+        if (!(now instanceof page.window.HTMLTextAreaElement)) throw new Error("focus left the answer box");
+        expect([now.value, now.selectionStart, now.selectionEnd]).toEqual(["Postgres", 2, 4]);
+      });
+
       it("says why when the server refuses, and offers no box when no agent is waiting", async () => {
         const { page, write, lane } = await asked();
         page.server.refuseAnswer = "Too late";
@@ -2012,6 +2096,18 @@ describe("viewer page", () => {
       expect(lane(page, "working")).toEqual(["mm_one", "mm_three", "mm_two"]);
       expect(page.document.querySelectorAll(".board-synapse").length).toBe(1);
       expect(page.document.querySelector(".board-synapse")?.textContent).toContain("a.ts");
+    });
+
+    it("still warns about files shared with a session it isn't joined to", async () => {
+      const docs = ["mm_a", "mm_b", "mm_c", "mm_d"].map((id) => plan(id));
+      const paths: Record<string, string[]> = { mm_a: ["x.ts", "y.ts"], mm_b: ["x.ts"], mm_c: ["z.ts", "y.ts"], mm_d: ["z.ts"] };
+      const items = docs.map((d) => listItem(d, { repoPath: "/code/app", workspacePath: `/code/app/.worktrees/${d.id}`, activeTask: "First", steps: boardSteps(d), changedPaths: paths[d.id] }));
+      const page = openViewer({ docs, items, hash: "#overview" });
+      await page.settle();
+      const warnings = (id: string) => [...page.document.querySelectorAll(`[data-session-id="${id}"].agent-card .overlap-line`)].filter((el) => !el.closest(".sr-only")).map((el) => el.textContent);
+      expect(page.document.querySelectorAll(".board-synapse").length).toBe(2);
+      expect(docs.map((d) => warnings(d.id).length)).toEqual([1, 0, 1, 0]);
+      expect(warnings("mm_a")[0]).toContain("1 file also changed in “Session mm_c”");
     });
 
     it("counts a session's other blocked tasks, and says how long a working agent has been quiet", async () => {
