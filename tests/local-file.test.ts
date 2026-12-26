@@ -22,6 +22,13 @@ describe("viewer local files", () => {
   }
   const timestamp = now();
 
+  it("accepts a handoff, and rejects a broken one", () => {
+    const handoff = { writtenAt: timestamp, outcome: "Done", toSettle: [{ text: "A test fails" }], choices: [], readFirst: [{ path: "a.ts" }] };
+    const withHandoff = (value: unknown) => isMindmapDocument(tweaked((doc) => Reflect.set(doc, "handoff", value)));
+    expect(withHandoff(handoff)).toBe(true);
+    for (const bad of [true, { ...handoff, toSettle: undefined }, { ...handoff, choices: [{ text: 1 }] }, { ...handoff, readFirst: ["a.ts"] }, { ...handoff, outcome: null }]) expect(withHandoff(bad)).toBe(false);
+  });
+
   it("rejects times the timeline can't place, and statuses it doesn't know", () => {
     const bad: Array<(doc: MindmapDocument) => void> = [
       (doc) => Reflect.set(doc, "updatedAt", "not-a-date"),

@@ -54,9 +54,14 @@ export interface ViewerState {
   cards: boolean;
   /** The cards are laid out with the root in the middle, branches growing to both sides. */
   centered: boolean;
+  /** A finished session's handoff is showing instead of its map. */
+  handoff: boolean;
   /** The overview board of every session is showing instead of the open session's map. */
   overview: boolean;
 }
+
+/** Whether the handoff is what's on screen: the overview covers it as it does the map. */
+export const handoffShown = (): boolean => state.handoff && !state.overview && state.currentDoc !== null;
 
 /** File lists are rendered this many rows at a time: a session can have thousands. */
 export const FILE_PAGE = 50;
@@ -86,6 +91,7 @@ export const state: ViewerState = {
   editor: "vscode",
   cards: false,
   centered: false,
+  handoff: false,
   overview: isOverviewHash(location.hash),
 };
 

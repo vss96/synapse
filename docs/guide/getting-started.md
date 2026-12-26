@@ -52,6 +52,7 @@ A typical session in the viewer looks like this:
 3. **Files attach to tasks.** Each `log_file_touch` call counts towards the files under the active task's name. Click the task to see them in the Inspector, or open the **Changes** tab to see every file and change, newest first.
 4. **Progress moves.** When the agent calls `update_plan_status`, the finished step shrinks to a cell with a round nucleus and the next one becomes the large, bright one. The session's progress updates too.
 5. **It asks when it's stuck.** If the agent calls `wait_for_answer`, its task turns coral with the question on it. [Answer it in the viewer](./viewer#answering-a-waiting-agent), and the agent carries on.
+6. **It hands over.** When every step is done and the agent has called `write_handoff`, the session opens on its [handoff](./viewer#handoff): what to settle before you merge, what the agent chose without asking, and which files to read first.
 
 ![Plan view with the Changes tab filtered to fixes, and the steps with fixes ringed on the map](../screenshots/plan-and-files.png)
 

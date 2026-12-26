@@ -64,14 +64,26 @@ describe("findOverlaps", () => {
     expect(found(session("a", nowhere), session("b", nowhere))).toEqual({});
   });
 
-  it("leaves out archived, finished and day-old sessions", () => {
+  it("leaves out archived and day-old sessions", () => {
     const x = { changedPaths: ["x.ts"] };
     const a = session("a", x);
-    for (const out of [{ archivedAt: a.updatedAt }, { completedTasks: 1 }, { updatedAt: "2025-12-31T23:59:00.000Z" }]) {
+    for (const out of [{ archivedAt: a.updatedAt }, { updatedAt: "2025-12-31T23:59:00.000Z" }]) {
       expect(found(a, session("b", { ...x, ...out }))).toEqual({});
     }
-    // A session with no tasks yet hasn't finished.
-    expect(Object.keys(found(a, session("b", { ...x, totalTasks: 0 })))).toHaveLength(2);
+  });
+});
+
+describe("a finished session", () => {
+  const x = { changedPaths: ["x.ts"], completedTasks: 1 };
+
+  it("still counts in another worktree, where its changes may not be merged yet", () => {
+    expect(Object.keys(found(session("a", { changedPaths: ["x.ts"] }), session("b", x)))).toHaveLength(2);
+    expect(Object.keys(found(session("a", x), session("b", x)))).toHaveLength(2);
+  });
+
+  it("doesn't count in its own tree, where the next session starts from its changes", () => {
+    const main = { workspacePath: "/code/app" };
+    expect(found(session("a", { ...main, changedPaths: ["x.ts"] }), session("b", { ...x, ...main }))).toEqual({});
   });
 });
 

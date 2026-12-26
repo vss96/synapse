@@ -213,7 +213,7 @@ function nowNextRow(task: TaskNode, label: string) {
   return `
     <button class="link-item now-next-item" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
       ${miniCell(lookOf(task), task.id)}<span>${taskLineHtml(task, label)}
-      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}</span>
+      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(task.notes)}</span>` : ""}</span>
     </button>`;
 }
 

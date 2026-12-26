@@ -45,7 +45,7 @@ interface Server {
 /** The names the bundle reads from its environment, supplied from the simulated window. */
 const GLOBALS = [
   "window", "document", "location", "history", "localStorage", "matchMedia", "ResizeObserver", "getComputedStyle", "navigator", "CSS",
-  "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval", "HTMLSelectElement",
+  "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLDialogElement", "HTMLDetailsElement", "SVGElement", "SVGSVGElement", "InputEvent", "File", "setInterval", "HTMLSelectElement",
 ] as const;
 
 const ArchiveBody = z.object({ mindmapId: z.string(), archived: z.boolean() });
@@ -181,6 +181,99 @@ const order = (page: ReturnType<typeof openViewer>) => [...page.document.querySe
 const inRepo = (name: string) => ({ repoPath: `/code/${name}`, workspacePath: `/code/${name}` });
 
 describe("viewer page", () => {
+  describe("a finished session's handoff", () => {
+    function finished(id: string) {
+      const doc = emptyDoc(id, `Session ${id}`);
+      const step = addChild(doc, { type: "task", label: "Run the tests", status: "completed", id: `${id}_step` });
+      doc.handoff = { writtenAt: now(), outcome: "It <b>works</b>", toSettle: [{ text: "3 tests fail", nodeId: step.id }], choices: [{ text: "Keys last a day" }], readFirst: [{ path: "src/a.ts" }] };
+      return doc;
+    }
+    const shown = (page: ReturnType<typeof openViewer>) => page.document.body.classList.contains("handoff-open");
+    const text = (page: ReturnType<typeof openViewer>) => page.document.querySelector("#handoff")?.textContent ?? "";
+
+    it("is what the session opens on, and leads to its steps on the map and back", async () => {
+      const page = openViewer({ docs: [plan("mm_one"), finished("mm_done")] });
+      await page.settle();
+      expect(shown(page)).toBe(false);
+      expect(page.document.querySelector("#handoff-btn")?.hasAttribute("hidden")).toBe(true);
+      page.click('[data-session-id="mm_done"]');
+      await page.settle();
+      expect(shown(page)).toBe(true);
+      for (const part of ["It <b>works</b>", "3 tests fail", "Keys last a day", "src/a.ts", "Synapse hasn't checked it"]) expect(text(page)).toContain(part);
+      page.click("#handoff [data-show-node]");
+      expect(shown(page)).toBe(false);
+      expect(page.document.querySelector(".node-group.selected")?.getAttribute("data-node-id")).toBe("mm_done_step");
+      page.click("#handoff-btn");
+      expect(shown(page)).toBe(true);
+      page.click("#overview-btn");
+      expect(shown(page)).toBe(false);
+      page.click('.agent-card[data-session-id="mm_done"]');
+      await page.settle();
+      expect(shown(page)).toBe(true);
+    });
+
+    it("stays on the map when a session finishes while you watch it, and leaves the handoff once work starts again", async () => {
+      const done = finished("mm_one");
+      const step = done.nodes[NodeId.parse("mm_one_step")];
+      if (step?.type !== "task") throw new Error("no step");
+      step.status = "in_progress";
+      const page = openViewer({ docs: [done] });
+      await page.settle();
+      const update = async (status: "completed" | "in_progress") => {
+        step.status = status;
+        page.emit({ type: "mindmap_updated", id: done.id, item: listItem(done) });
+        await page.settle();
+      };
+      await update("completed");
+      expect(shown(page)).toBe(false);
+      page.click("#handoff-btn");
+      expect(shown(page)).toBe(true);
+      await update("in_progress");
+      expect(shown(page)).toBe(false);
+    });
+
+    it("says so when the agent wrote none, and never that all is well", async () => {
+      const doc = finished("mm_one");
+      delete doc.handoff;
+      const page = openViewer({ docs: [doc] });
+      await page.settle();
+      expect(text(page)).toContain("The agent didn't write a handoff");
+      expect(text(page)).toContain("The agent recorded no risks.");
+    });
+
+    it("goes to the find box and the changes on the map", async () => {
+      const page = openViewer({ docs: [finished("mm_one")] });
+      await page.settle();
+      page.press("body", "/");
+      expect(shown(page)).toBe(false);
+      expect(page.document.activeElement?.id).toBe("map-search");
+      page.click("#handoff-btn");
+      page.click("#handoff [data-all-changes]");
+      expect(shown(page)).toBe(false);
+      expect(page.document.querySelector(".sidebar-tab.active")?.getAttribute("data-tab")).toBe("files");
+    });
+
+    it("copies a prompt for another agent", async () => {
+      const page = openViewer({ docs: [finished("mm_one")] });
+      let copied = "";
+      Object.defineProperty(page.window.navigator, "clipboard", { value: { writeText: async (value: string) => void (copied = value) }, configurable: true });
+      await page.settle();
+      page.click('[data-prompt="settle-0"]');
+      await page.settle();
+      expect(copied).toContain("> 3 tests fail");
+    });
+
+    it("is counted on the session's row and on the board", async () => {
+      const doc = finished("mm_one");
+      const items = [listItem(doc, { totalTasks: 1, completedTasks: 1, steps: boardSteps(doc), handoff: { written: true, settle: 1, notes: 0 } })];
+      const page = openViewer({ docs: [doc], items });
+      await page.settle();
+      expect(page.row("mm_one")?.textContent).toContain("1 thing to settle");
+      page.click("#overview-btn");
+      expect(page.document.querySelector(".agent-card")?.textContent).toContain("1 thing to settle");
+    });
+  });
+
   it("opens the first session and marks its cards up for the keyboard", async () => {
     const page = openViewer({ docs: [plan("mm_one")] });
     await page.settle();

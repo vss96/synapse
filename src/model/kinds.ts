@@ -50,6 +50,9 @@ export const isLinkStyle = member(LINK_STYLES);
 /** Plan tasks: the work items progress is measured against. HLD concepts, notes and files are not tasks. */
 export const isTask = (node: MindmapNode): node is TaskNode => isTaskType(node.type);
 export const isConcept = (node: MindmapNode): node is ConceptNode => isConceptType(node.type);
+/** Whether this is the branch `map_architecture` puts the parts of the code under: a heading for them rather than a part itself. */
+export const isModelBranch = (node: MindmapNode): node is ConceptNode & { type: "component" } =>
+  node.type === "component" && node.parent === "root" && /mental model|hld|architecture/i.test(node.label);
 
 /** Compile-time exhaustiveness check for switches over the unions above. */
 export function assertNever(value: never): never {

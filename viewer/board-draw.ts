@@ -131,7 +131,7 @@ function questionParts(s: MindmapListItem, w: number): QuestionParts {
   const inner = w - 2 * QUESTION_PAD;
   const said = s.blockedNote?.replace(/\s+/g, " ").trim();
   const title = said ? wrapLines(s.blockedTask ?? "", inner, 1, detailWidth) : [];
-  const words = wrapLines(said || (s.blockedTask ?? "Waiting on you"), inner, 5, questionWidth);
+  const words = wrapLines(said || (s.blockedTask ?? "Waiting on you"), inner, Infinity, questionWidth);
   const noteLines = note ? wrapLines(note, inner, 3, detailWidth) : [];
   const h = 40 + title.length * 20 + words.length * 20 + (box ? 52 : 0) + (noteLines.length ? 6 + noteLines.length * 17 : 0);
   let y = -h / 2 + 20;
@@ -175,7 +175,7 @@ export function drawSynapse(from: AxonEnd, to: AxonEnd, files: readonly string[]
   const [x, room, anchor] = onRight ? [far, width - far, "start"] : [near, near, "end"];
   const lines = [
     ...wrapLines(`${name}${rest.length ? ` and ${rest.length} more file${rest.length === 1 ? "" : "s"}` : ""}`, room, 1, nameWidth).map((line) => ["cell-name", line] as const),
-    ...wrapLines(`Two agents are changing ${rest.length ? "these" : "this"}. Check before you merge.`, room, 3, detailWidth).map((line) => ["cell-detail", line] as const),
+    ...wrapLines(`Two sessions changed ${rest.length ? "these" : "this"}. Check before you merge.`, room, 3, detailWidth).map((line) => ["cell-detail", line] as const),
   ];
   const middle = (from.y + from.reach + to.y - to.reach) / 2;
   const top = middle - ((lines.length - 1) * 17) / 2 + 4;

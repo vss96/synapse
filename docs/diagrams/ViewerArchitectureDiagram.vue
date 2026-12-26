@@ -97,7 +97,7 @@
       <rect x="704" y="214" width="182" height="28" rx="6" class="va-chip" />
       <text x="795" y="232" text-anchor="middle" class="va-chip-mono">sessions.ts · overview.ts</text>
       <rect x="704" y="250" width="182" height="28" rx="6" class="va-chip" />
-      <text x="795" y="268" text-anchor="middle" class="va-chip-mono">sidebar.ts · peek.ts · dom.ts</text>
+      <text x="795" y="268" text-anchor="middle" class="va-chip-mono">sidebar · peek · handoff</text>
 
       <!-- Connectors: Col 1 -> Col 2 -->
       <path d="M 186 80 L 204 80 L 204 128 L 220 128" class="va-line va-line-green" marker-end="url(#varch-arrow-green)" />

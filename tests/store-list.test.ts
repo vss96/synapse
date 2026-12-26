@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 import * as store from "../src/store.js";
-import { MindmapId, Timestamp } from "../src/model/schema.js";
+import { MAX_QUESTION_LENGTH, MindmapId, Timestamp } from "../src/model/schema.js";
 import { addChild, emptyDoc } from "./fixtures.js";
 
 describe("listing stored mindmaps", () => {
@@ -96,21 +96,20 @@ describe("listing stored mindmaps", () => {
     expect(await store.summaryOf("mm_tie")).toMatchObject({ blockedTask: "Earlier in the plan", steps: { current: "nested" } });
   });
 
-  it("summarizes the latest blocked task, why, and the latest activity, bounded", async () => {
+  it("summarizes the latest blocked task with all of its question, and the latest activity", async () => {
     const doc = emptyDoc("mm_blocked", "Blocked");
     addChild(doc, { type: "task", label: "Older", status: "blocked", notes: "old reason" }).updatedAt = Timestamp.parse("2026-01-01T00:00:00.000Z");
-    addChild(doc, { type: "task", label: "Deploy", status: "blocked", notes: "x".repeat(1000) });
+    addChild(doc, { type: "task", label: "Deploy", status: "blocked", notes: "x".repeat(MAX_QUESTION_LENGTH) });
     store.recordActivity(doc, "Task \"Deploy\" marked blocked");
     await store.save(doc);
 
     const summary = await store.summaryOf("mm_blocked");
     expect(summary).toMatchObject({ blockedTasks: 2, blockedTask: "Deploy", lastActivity: 'Task "Deploy" marked blocked' });
-    const note = summary && !store.isUnreadable(summary) ? summary.blockedNote : undefined;
-    expect(note?.length).toBeLessThan(300);
-    expect(note?.endsWith("…")).toBe(true);
+    // Cut short, it could lose the options you're answering about.
+    expect(summary).toMatchObject({ blockedNote: "x".repeat(MAX_QUESTION_LENGTH) });
   });
 
-  it("lists the files a session under way changed, relative to its workspace", async () => {
+  it("lists the files a session changed, relative to its workspace", async () => {
     const id = MindmapId.parse("mm_paths");
     const doc = { ...emptyDoc(id, "Paths"), workspacePath: "/code/app" };
     const task = addChild(doc, { type: "task", label: "Edit" });
@@ -130,7 +129,8 @@ describe("listing stored mindmaps", () => {
 
     await store.setArchived(id, false);
     await store.update(id, (d) => Object.values(d.nodes).forEach((n) => "status" in n && (n.status = "completed")));
-    expect(await store.summaryOf(id)).not.toHaveProperty("changedPaths");
+    // Finished isn't merged: another session may still be changing the same files.
+    expect(await store.summaryOf(id)).toMatchObject({ changedPaths: ["src/a.ts"] });
   });
 
   it("summarizes one file: a mindmap, an unreadable file, or nothing", async () => {

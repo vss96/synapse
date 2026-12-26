@@ -69,6 +69,11 @@ When an agent calls `wait_for_answer`, the task turns coral with its question. A
 
 ![Session map with a waiting agent's question on a coral cell, and the answer box in the Inspector](docs/screenshots/answer-agent.png)
 
+### 8. Handoff of a Finished Session
+A finished session opens on what is left for you: what to settle before you merge, what the agent chose without asking, and which files to read first. It is the agent's own account, which Synapse doesn't check:
+
+![Handoff of a finished session: two things to settle, two choices, and the files to read first](docs/screenshots/handoff.png)
+
 ---
 
 ## MCP Tools
@@ -81,6 +86,7 @@ When an agent calls `wait_for_answer`, the task turns coral with its question. A
 | `unlink_nodes` | Remove links by `linkId`, or by `from` + `to` + optional `label` |
 | `update_plan_status` | Mark a task node `planned`, `in_progress`, `completed`, or `blocked`, and optionally start `nextNodeId` |
 | `wait_for_answer` | Ask the user a question and wait for them to answer it in the viewer |
+| `write_handoff` | Leave the user what to settle before merging, what was chosen without asking, and which files to read first |
 | `log_file_touch` | Attach a touched file (`path`, `action` incl. `rename` + `previousPath`, `lines`, `summary`) and symbol-level `changes` (`add`, `modify`, `fix`, `refactor`, `rename`, `remove`, `test`) to the active task or component node |
 | `sync_git_status` | Inspect `git status` & `git diff` in the workspace and auto-attach changed files (including staged renames) to the mindmap |
 | `get_plan_summary` | Render a Markdown dashboard of task progress (%), HLD concept count, and all touched files |

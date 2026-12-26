@@ -6,7 +6,7 @@ import { answerStatus, canSend, setDraft } from "./answer.js";
 import { postAnswer } from "./answer-send.js";
 import { pairRows } from "./board-cells.js";
 import { SYNAPSE_GAP, drawRow, drawSynapse, rowHue, type RowDrawing } from "./board-draw.js";
-import { fileCountText } from "./display.js";
+import { fileCountText, handoffText } from "./display.js";
 import { byId, escXml, setHtml, shortcutBlocked } from "./dom.js";
 import { overlapLines, overlapsAmong, type OverlapLine } from "./overlap-view.js";
 import { renderPeek } from "./peek.js";
@@ -79,6 +79,7 @@ function infoHtml(s: MindmapListItem, nowMs: number, overlapLine: string): strin
   const blockedAt = s.steps?.shown.find((step) => step.id === s.steps?.current && step.status === "blocked")?.updatedAt;
   const more = s.blockedTasks > 1 ? ` <span class="agent-more">+${s.blockedTasks - 1} more</span>` : "";
   const waiting = s.blockedTasks > 0 ? `<div class="agent-waiting">Waiting on you${blockedAt ? ` for ${duration(nowMs - Date.parse(blockedAt))}` : ""}${more}</div>` : "";
+  const left = s.handoff ? `<div class="${s.handoff.written && s.handoff.settle ? "agent-waiting" : "agent-meta"}">${escXml(handoffText(s.handoff))}</div>` : "";
   const progress = s.totalTasks > 0 ? `${s.completedTasks} of ${s.totalTasks} steps` : "";
   const stalled = isStalled(s, nowMs)
     ? `<div class="agent-stalled" title="Nothing has been logged and no file change picked up for this long. The agent may be on a long step, or it may have stopped.">⏸ Quiet for ${duration(nowMs - Date.parse(s.updatedAt))}</div>`
@@ -86,7 +87,7 @@ function infoHtml(s: MindmapListItem, nowMs: number, overlapLine: string): strin
   return `
     <div class="agent-info">
       <div class="agent-title">${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${pins().includes(s.id) ? PIN_MARK : ""}<span class="agent-name">${escXml(s.title)}</span></div>
-      ${waiting}
+      ${waiting}${left}
       <div class="agent-meta">${escXml([progress, timeAgo(s.updatedAt, nowMs)].filter(Boolean).join(", "))}</div>
       <div class="agent-meta">${escXml([place, fileCountText(s.loggedFileCount, s.fileCount)].filter(Boolean).join(" · "))}</div>
       ${stalled}${overlapLine}
@@ -159,7 +160,7 @@ function cardHtml(s: MindmapListItem, { svg, form, height: drawingHeight }: RowD
 
 /** What a row is called to a screen reader: the drawing's words alone would be a list of steps without their states. */
 function cardName(s: MindmapListItem): string {
-  const now = s.blockedTask ? `waiting on you: ${s.blockedTask}${s.blockedNote ? `. ${s.blockedNote}` : ""}` : s.activeTask ? `now: ${s.activeTask}` : "";
+  const now = s.blockedTask ? `waiting on you: ${s.blockedTask}${s.blockedNote ? `. ${s.blockedNote}` : ""}` : s.activeTask ? `now: ${s.activeTask}` : s.handoff ? handoffText(s.handoff) : "";
   const progress = s.totalTasks > 0 ? `${s.completedTasks} of ${s.totalTasks} steps done` : "no steps yet";
   return [s.title, progress, now].filter(Boolean).join(", ");
 }

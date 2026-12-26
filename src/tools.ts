@@ -5,8 +5,9 @@ import { NotATaskError, waitForAnswer, type WaitContext } from "./questions.js";
 import { RENDER_FORMATS, render } from "./renderer.js";
 import { checkoutAt, ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
 import { aggregateFiles } from "./model/file-stats.js";
-import { collectsWorkspaceChanges, fileTouchTarget, upsertFileTouch, upsertFileTouches } from "./model/file-touch.js";
-import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
+import { collectsWorkspaceChanges, fileTouchTarget, isFinished, upsertFileTouch, upsertFileTouches } from "./model/file-touch.js";
+import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isModelBranch, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
+import { handoffOf } from "./model/handoff.js";
 import { attachChild, createChild, reparent, retype } from "./model/node.js";
 import { printablePath } from "./model/printable-path.js";
 import {
@@ -415,9 +416,7 @@ const HLD_CONTAINER_LABEL = "Code Mental Model (HLD)";
 
 /** The branch HLD concepts go under by default: an existing mental-model component under the root, or a new one. */
 function hldContainer(doc: MindmapDocument): ChildNode {
-  const existing = Object.values(doc.nodes).find(
-    (n): n is ChildNode => n.type === "component" && n.parent === ROOT_ID && /mental model|hld|architecture/i.test(n.label),
-  );
+  const existing = Object.values(doc.nodes).find(isModelBranch);
   if (existing) return existing;
   const container = createChild({
     type: "component",
@@ -558,8 +557,60 @@ const updatePlanStatus = defineTool({
       const hint =
         input.status === "blocked"
           ? "If only the user can unblock this, call wait_for_answer with your question: they can answer it in the Synapse viewer."
-          : undefined;
+          : isFinished(doc) && (!doc.handoff || handoffOf(doc).startedSince.length > 0)
+            ? "Every step is done. Call write_handoff now, so the user sees what is left for them to settle, what you chose without asking, and which files to read first."
+            : undefined;
       return { mindmapId: doc.id, summary, node: ref(node), ...(next ? { next: ref(next) } : {}), ...(hint ? { hint } : {}) };
+    }),
+});
+
+/** Longer than this belongs in a node's notes: the handoff is for deciding at a glance what to open. */
+const Line = Label.max(300);
+const Detail = z.string().trim().max(1000);
+
+const writeHandoff = defineTool({
+  name: "write_handoff",
+  description:
+    "Leave the user a handoff when your work is finished: what they must settle before merging, what you chose without asking them, and which files to read first. The finished session opens on it in the Synapse viewer, as your own unchecked claims. Be candid: list failing or skipped tests, work left undone, guesses, and problems you found but didn't fix. Calling it again replaces the earlier handoff.",
+  inputSchema: z.object({
+    mindmapId,
+    outcome: Line.describe("What is different now, in a sentence or two, with the pull request or branch if there is one"),
+    toSettle: z
+      .array(
+        z.object({
+          text: Line.describe("The point itself, e.g. '3 tests in tests/webhooks fail'"),
+          detail: Detail.optional().describe("What you know about it and how you know, e.g. 'They look unrelated, but I did not run them on main'"),
+          nodeId: NodeId.optional().describe("The step or concept it's about"),
+        }),
+      )
+      .max(20)
+      .describe("What the user must decide, do or check before merging, most important first. Include failing, skipped or unrun tests, unfinished work and problems you left alone. Empty only if there is really nothing."),
+    choices: z
+      .array(
+        z.object({
+          text: Line.describe("What you chose, e.g. 'The key is the order id'"),
+          insteadOf: Line.optional().describe("What you did not choose, or had chosen earlier, e.g. 'the cart id'"),
+          detail: Detail.optional().describe("Why"),
+          nodeId: NodeId.optional().describe("The step or concept it's about"),
+        }),
+      )
+      .max(20)
+      .describe("Choices and guesses you made without asking that the user might have made differently"),
+    readFirst: z
+      .array(z.object({ path: z.string().trim().min(1).describe("File path, as you logged it"), why: Line.optional().describe("What to look for there") }))
+      .max(10)
+      .default([])
+      .describe("The few files that matter most for reviewing the work, in reading order"),
+  }),
+  run: ({ mindmapId: id, ...input }) =>
+    updateMindmap(id, (doc) => {
+      for (const { nodeId } of [...input.toSettle, ...input.choices]) if (nodeId) getNode(doc, nodeId);
+      doc.handoff = { writtenAt: now(), ...input };
+      const summary = `Wrote the handoff: ${input.toSettle.length} to settle, ${input.choices.length} chosen without asking`;
+      store.recordActivity(doc, summary, { nodeId: ROOT_ID });
+      const open = Object.values(doc.nodes).filter((n) => isTask(n) && n.status !== "completed");
+      const hint = open.length > 0 ? `The user sees it once every step is completed. Still open: ${open.map((n) => `"${n.label}" (${n.id})`).join(", ")}.` : undefined;
+      return { mindmapId: doc.id, summary, ...(hint ? { hint } : {}) };
     }),
 });
 
@@ -724,6 +775,14 @@ const getPlanSummary = defineTool({
     section("Currently In Progress", "~", inProgress);
     section("Blocked", "!", blocked);
 
+    if (doc.handoff) {
+      const { outcome, toSettle, choices } = doc.handoff;
+      lines.push("## Handoff", outcome);
+      for (const { text: said, detail } of toSettle) lines.push(`- To settle: ${said}${detail ? ` — ${detail}` : ""}`);
+      for (const { text: said, insteadOf, detail } of choices) lines.push(`- Chosen without asking: ${said}${insteadOf ? `, instead of ${insteadOf}` : ""}${detail ? ` — ${detail}` : ""}`);
+      lines.push("");
+    }
+
     lines.push(`## Touched Files (${files.size})`);
     if (files.size === 0) lines.push("_No files logged yet._");
     for (const [filePath, { touch, nodes: via, changes }] of files) {
@@ -826,6 +885,7 @@ export const tools: ToolDefinition[] = [
   mapArchitecture,
   updatePlanStatus,
   waitForAnswerTool,
+  writeHandoff,
   logFileTouch,
   syncGitStatus,
   getPlanSummary,

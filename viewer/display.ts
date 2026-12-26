@@ -2,7 +2,7 @@
 
 import { CHANGE_KINDS as KIND_ORDER, isChangeKind, type ChangeKind, type FileAction, type NodeType, type TaskStatus } from "../src/model/kinds.js";
 import { touchChanges } from "../src/model/file-stats.js";
-import type { CodeChange, MindmapNode } from "../src/model/schema.js";
+import type { CodeChange, HandoffCounts, MindmapNode } from "../src/model/schema.js";
 import { escXml } from "./dom.js";
 import { miniCell } from "./mini-cell.js";
 
@@ -75,4 +75,11 @@ export function tallyHtml(changes: readonly CodeChange[]): string {
 export function fileCountText(logged: number, total: number): string {
   const auto = total - logged;
   return `${logged} file${logged === 1 ? "" : "s"}${auto > 0 ? ` · ${auto} auto` : ""}`;
+}
+
+/** What a finished session left for you, for its row. Risks it noted weren't put to you as something to settle. */
+export function handoffText({ written, settle, notes }: HandoffCounts): string {
+  const some = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+  if (written) return `${some(settle, "thing")} to settle`;
+  return `Left ${[settle ? some(settle, "risk") : "", notes ? some(notes, "note") : ""].filter(Boolean).join(" and ")}`;
 }

@@ -7,7 +7,8 @@
 import { isFileEvent } from "../src/model/file-stats.js";
 import type { MindmapDocument, MindmapListItem } from "../src/model/schema.js";
 import { LANES } from "./agent-lanes.js";
-import { toneClass } from "./display.js";
+import { handoffCounts } from "../src/model/handoff.js";
+import { handoffText, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, isTyping, serverJson, setHtml } from "./dom.js";
 import { HUES, hueOf } from "./hue.js";
 import { miniCell } from "./mini-cell.js";
@@ -124,7 +125,10 @@ async function load(target: Peek): Promise<void> {
 
 function nowNextHtml(doc: MindmapDocument): string {
   const summary = nowNext(doc);
-  if (summary.done) return `<div class="now-next-done">Every step is done.</div>`;
+  if (summary.done) {
+    const left = handoffCounts(doc);
+    return `<div class="now-next-done">Every step is done.</div>${left ? `<div class="${left.written ? "agent-waiting" : "agent-meta"}">${escXml(handoffText(left))}</div>` : ""}`;
+  }
   const rows = nowNextTasks(summary).map(
     ({ task, label }) => `
     <div class="link-item now-next-item peek-task">

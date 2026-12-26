@@ -43,6 +43,7 @@ src/
     node.ts        Creating and attaching nodes
     printable-path.ts  A file path made safe to write into text: control characters escaped
     board-steps.ts  The steps of a session that the overview board draws
+    handoff.ts     What a finished session leaves for you, from the agent's handoff or its notes; used by the browser
     file-touch.ts  Recording file touches on nodes, and which node they attach to
     file-stats.ts  Merging and aggregating file touches, and auto-detection; no deps, used by the browser
     changed-paths.ts  The files a session changed, as paths to compare sessions by; used by the browser
@@ -65,6 +66,8 @@ viewer/
   overview.ts      The overview board of every session
   board-draw.ts    Drawing one session's row on it, its question and the synapse to another session
   board-cells.ts   Which steps fit in a row, and which rows go side by side (pure, unit-tested)
+  handoff.ts       The page a finished session opens on
+  handoff-prompt.ts  The prompts it copies for another agent (pure, unit-tested)
   peek.ts          The panel that shows where a session on the overview stands, without opening it
   notify.ts        Desktop notifications, behind the button under the session list
   find.ts          The find box
