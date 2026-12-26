@@ -4,7 +4,7 @@ import { isFinished } from "../src/model/board-steps.js";
 import { isTask } from "../src/model/kinds.js";
 import { handoffOf, type FileToRead, type HandoffPoint, type HandoffView } from "../src/model/handoff.js";
 import type { MindmapDocument, MindmapNode } from "../src/model/schema.js";
-import { showMap, showNode } from "./canvas.js";
+import { showMap } from "./canvas.js";
 import { byId, errorMessage, escXml, setHtml } from "./dom.js";
 import { EDITOR_NAMES, editorUrl } from "./editor-link.js";
 import { changePrompt, settlePrompt } from "./handoff-prompt.js";
@@ -20,6 +20,7 @@ import { sessionHash } from "./session-link.js";
 import { onSessionsChange } from "./sessions.js";
 import { updateTabUI } from "./sidebar.js";
 import { handoffShown, nodeById, render, state } from "./state.js";
+import { focusCard } from "./svg-render.js";
 import { wrapLines } from "./text-fit.js";
 import { timeAgo } from "./time.js";
 import { duration, sessionTimeline } from "./timeline.js";
@@ -109,14 +110,14 @@ const MAX_OTHERS = 4;
 
 function filesHtml(doc: MindmapDocument, { readFirst, otherFiles }: HandoffView): string {
   const others = otherFiles.length
-    ? `<p class="handoff-others">Then ${plural(otherFiles.length, "more file")}: ${escXml(otherFiles.slice(0, MAX_OTHERS).map(fileName).join(", "))}${otherFiles.length > MAX_OTHERS ? "…" : ""}</p>`
+    ? `<p class="handoff-others">${readFirst.length ? `Then ${plural(otherFiles.length, "more file")}` : plural(otherFiles.length, "file")}: ${escXml(otherFiles.slice(0, MAX_OTHERS).map(fileName).join(", "))}${otherFiles.length > MAX_OTHERS ? "…" : ""}</p>`
     : "";
   return `
     <section class="handoff-panel">
       <h3>Read these first</h3>
-      ${readFirst.length ? `<ol>${readFirst.map((f) => fileHtml(doc, f)).join("")}</ol>` : `<p class="handoff-none">The agent logged no changed files.</p>`}
+      ${readFirst.length ? `<ol>${readFirst.map((f) => fileHtml(doc, f)).join("")}</ol>` : `<p class="handoff-none">${others ? "Every changed file was deleted." : "The agent logged no changed files."}</p>`}
       ${others}
-      ${readFirst.length ? `<button class="handoff-button" data-all-changes data-focus="all-changes">See every change</button>` : ""}
+      ${readFirst.length || others ? `<button class="handoff-button" data-all-changes data-focus="all-changes">See every change</button>` : ""}
     </section>`;
 }
 
@@ -205,11 +206,11 @@ export function renderHandoff(): void {
 async function copyPrompt(key: string): Promise<void> {
   const doc = state.currentDoc;
   if (!doc) return;
-  const { settle, choices } = handoffOf(doc);
+  const { settle, choices, written } = handoffOf(doc);
   const [list, index] = key.split("-");
   const item = (list === "settle" ? settle : choices)[Number(index)];
   if (!item) return;
-  const from = { doc, live: state.localFile === null };
+  const from = { doc, live: state.localFile === null, written };
   try {
     await navigator.clipboard.writeText(list === "settle" ? settlePrompt(item, from) : changePrompt(item, from));
     toast("Copied. Paste it to an agent.");
@@ -227,7 +228,7 @@ function act(target: Element): boolean {
     state.activeTab = "inspector";
     updateTabUI();
     openSidebar();
-    showNode(el.dataset.showNode);
+    focusCard(el.dataset.showNode);
   } else {
     if (el.dataset.allChanges !== undefined) {
       state.activeTab = "files";

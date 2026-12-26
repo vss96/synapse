@@ -145,7 +145,7 @@ Click **↔ Centered** in the controls to put the root in the middle instead, wi
 
 ### Folding, links and moving around
 
-In both styles, a card or cell with something under it has a small pill (in the neuron style, it shows when you point at the cell or select it). Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while anything is folded. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
+In both styles, a card or cell with something under it has a small pill (in the neuron style, it shows when you point at the cell or select it). Click **−** to fold the branch away, and the pill shows how many cards it's hiding, for example **+3**. Click it again to unfold. **Fold done** in the controls folds every branch whose tasks are all completed, and turns into **Unfold** while any branch you folded still is. **Unfold** also opens the ones the map folded by itself. The viewer remembers folded branches for each session in your browser. A branch unfolds by itself when you jump to a card inside it or when the agent starts a task inside it.
 
 Flow links run between the cards, with their labels beside them. Hover over a link or its label to trace it to the cards at both ends and to read its full label and notes. Click a label to go to the card the link starts from.
 

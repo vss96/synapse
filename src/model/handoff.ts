@@ -2,9 +2,10 @@
  * What a finished session leaves for the person taking over its work: what to settle before merging, what
  * the agent chose without asking, and which files to read first. From the handoff the agent wrote or, without
  * one, from what it noted along the way. The browser imports this, so it has no runtime dependencies
- * beyond kinds.ts and file-stats.ts.
+ * beyond kinds.ts, file-stats.ts and changed-paths.ts.
  */
 
+import { sessionRelative } from "./changed-paths.js";
 import { aggregateFiles, type AggregatedFile } from "./file-stats.js";
 import { isTask } from "./kinds.js";
 import type { ChildNode, HandoffCounts, MindmapDocument, MindmapNode, NodeId } from "./schema.js";
@@ -52,26 +53,26 @@ function inOrder(doc: MindmapDocument): ChildNode[] {
 
 const point = (node: ChildNode) => ({ text: node.label, ...(node.notes ? { detail: node.notes } : {}), nodeId: node.id, type: node.type });
 
-/** Whether two paths name one file, when either may be absolute. */
-const sameFile = (a: string, b: string): boolean => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
-
 /** Logged files before those only the watcher saw, then the most changed. */
 const byChanges = (a: AggregatedFile, b: AggregatedFile) => Number(a.autoDetected) - Number(b.autoDetected) || b.changes.length - a.changes.length || a.touch.path.localeCompare(b.touch.path);
 
 export function handoffOf(doc: MindmapDocument): HandoffView {
   const { handoff } = doc;
   const nodes = inOrder(doc);
-  const onMap = <T extends { nodeId?: NodeId }>(item: T): T => (item.nodeId && !doc.nodes[item.nodeId] ? { ...item, nodeId: undefined } : item);
+  const onMap = <T extends { nodeId?: NodeId }>(item: T): T => (item.nodeId && !Object.hasOwn(doc.nodes, item.nodeId) ? { ...item, nodeId: undefined } : item);
 
   const risks = nodes.filter((n) => n.type === "risk").map(point);
   const decisions = nodes.filter((n) => n.type === "decision").map(point);
   // A note is all label; on any other card only what's written under the label is new.
   const others = nodes.filter((n) => n.type === "note" || ((isTask(n) || n.type === "hypothesis") && n.notes)).map(point);
 
-  const changed = [...aggregateFiles(nodes).values()].filter((f) => f.touch.action !== "read").sort(byChanges);
+  // Files can be logged on the root too. One the agent names may be one it only read, and either path may be absolute.
+  const files = [...aggregateFiles(Object.values(doc.nodes)).values()];
+  const placed = (path: string) => sessionRelative(path, doc.workspacePath, doc.checkout) ?? path;
+  const changed = files.filter((f) => f.touch.action !== "read").sort(byChanges);
   const named = handoff?.readFirst ?? [];
   const readFirst: FileToRead[] = named.length
-    ? named.map((item) => ({ ...item, file: changed.find((f) => sameFile(f.touch.path, item.path)) }))
+    ? named.map((item) => ({ ...item, file: files.find((f) => placed(f.touch.path) === placed(item.path)) }))
     : changed
         .filter((f) => f.touch.action !== "delete")
         .slice(0, SUGGESTED_FILES)
@@ -81,7 +82,7 @@ export function handoffOf(doc: MindmapDocument): HandoffView {
   return {
     written: handoff !== undefined,
     outcome: handoff?.outcome,
-    startedSince: handoff ? [...new Set(doc.activityLog.filter((e) => e.status === "in_progress" && e.timestamp > handoff.writtenAt).flatMap((e) => (e.nodeId && doc.nodes[e.nodeId]?.label) || []))] : [],
+    startedSince: (handoff?.startedSince ?? []).flatMap((id) => (Object.hasOwn(doc.nodes, id) && doc.nodes[id]?.label) || []),
     settle: handoff ? handoff.toSettle.map(onMap) : risks,
     choices: handoff ? handoff.choices.map(onMap) : decisions,
     notes: handoff ? [...risks, ...decisions, ...others] : others,

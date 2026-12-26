@@ -28,6 +28,11 @@ const MAX_TITLE_W = 720;
 /** Runs and quiet branches opened on the map, for the session on screen. */
 let opened = { session: "", ids: new Set<string>() };
 
+/** Branches folded because nothing is working on them, on the map last drawn. */
+let quiet: string[] = [];
+
+export const quietBranches = (): readonly string[] => quiet;
+
 export function openFolded(id: string): void {
   opened.ids.add(id);
 }
@@ -116,6 +121,7 @@ export function neuronScene(doc: MindmapDocument, unseen: ReadonlySet<string>): 
   if (!layout) return null;
   // Whatever is selected is on the map: picking a step in the sidebar opens the run it's folded into.
   if (openAround(doc, layout, state.selectedNodeId)) layout = place() ?? layout;
+  quiet = [...layout.branches].flatMap(([id, hidden]) => (hidden > 0 && !state.collapsed.has(id) ? [id] : []));
   return draw(doc, layout, unseen);
 }
 

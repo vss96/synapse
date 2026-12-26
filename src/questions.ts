@@ -67,7 +67,7 @@ export function questionViews(id: MindmapId): QuestionViews {
   for (const [nodeId, question] of Object.entries(readQuestions(id))) {
     const { id: questionId, previous } = question;
     const state = question.deliveredAt ? "delivered" : !isWaiting(question) ? "missed" : question.answer !== undefined ? "sent" : "open";
-    views[nodeId] = { id: questionId, state, ...(previous ? { previous } : {}) };
+    views[nodeId] = { id: questionId, text: question.text, state, ...(previous ? { previous } : {}) };
   }
   return views;
 }

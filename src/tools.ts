@@ -108,7 +108,8 @@ async function updateMindmap<T extends Ack>(id: MindmapId, mutate: (doc: Mindmap
 }
 
 function getNode(doc: MindmapDocument, id: NodeId, role = "Node"): MindmapNode {
-  const node = doc.nodes[id];
+  // Own keys only: "toString" is a valid ID, and every object has one.
+  const node = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
   if (!node) throw new ToolError(`${role} "${id}" not found.`);
   return node;
 }

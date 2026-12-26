@@ -10,6 +10,8 @@ export interface PromptSource {
   doc: MindmapDocument;
   /** Synapse's tools can read the session. Not for one opened from a file. */
   live: boolean;
+  /** From the handoff the agent wrote, rather than put together from its map. */
+  written: boolean;
 }
 
 function about(item: HandoffPoint, { doc, live }: PromptSource, said: string): string {
@@ -26,7 +28,7 @@ function about(item: HandoffPoint, { doc, live }: PromptSource, said: string): s
 }
 
 export const settlePrompt = (item: HandoffPoint, source: PromptSource): string =>
-  `${about(item, source, "It left this to settle before the work is merged:")}\n\nCheck whether it's true, and tell me what you found, how you checked, and what you suggest. Don't change anything yet.`;
+  `${about(item, source, source.written ? "It left this to settle before the work is merged:" : "It recorded this risk:")}\n\nCheck whether it's true, and tell me what you found, how you checked, and what you suggest. Don't change anything yet.`;
 
 export const changePrompt = (item: HandoffPoint, source: PromptSource): string =>
-  `${about(item, source, "It made this choice without asking me:")}\n\nI may want this done differently. Tell me what depends on it and what the alternatives would take, and wait for my answer before you change anything.`;
+  `${about(item, source, source.written ? "It made this choice without asking me:" : "It recorded this decision:")}\n\nI may want this done differently. Tell me what depends on it and what the alternatives would take, and wait for my answer before you change anything.`;

@@ -153,6 +153,8 @@ export const Handoff = z.object({
   /** What the agent decided that the user might have decided differently. */
   choices: z.array(z.object({ text: Text, insteadOf: z.string().optional(), detail: z.string().optional(), nodeId: NodeId.optional() })),
   readFirst: z.array(z.object({ path: Text, why: z.string().optional() })),
+  /** Tasks started after it was written, which it can't cover. Kept here because the activity log drops its oldest entries. */
+  startedSince: z.array(NodeId).optional(),
 });
 export type Handoff = z.infer<typeof Handoff>;
 
@@ -278,7 +280,7 @@ export type Questions = z.infer<typeof Questions>;
 export type QuestionState = "open" | "sent" | "delivered" | "missed";
 
 /** What the viewer's pages are told about a question, by node ID. */
-export type QuestionViews = Record<string, { id: string; state: QuestionState; previous?: string }>;
+export type QuestionViews = Record<string, { id: string; text: string; state: QuestionState; previous?: string }>;
 
 /** One step of a session's plan, as the overview board draws it. */
 export interface BoardStep {
