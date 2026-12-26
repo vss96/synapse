@@ -132,6 +132,8 @@
   }
 
   body {
+    --sessions-w: 270px;
+    --sidebar-w: 370px;
     font-family: Sora, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     background: var(--bg);
     color: var(--text);
@@ -141,38 +143,40 @@
     overflow: hidden;
   }
 
+  /* Just the logo, on the map's own background. */
   header {
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    padding: 10px 18px;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 14px;
+    padding: 9px 16px 7px;
     flex-shrink: 0;
-    z-index: 20;
   }
 
-  /* Labels stay on one line; the session name gives up room first, then the header wraps. */
-  header button, header .progress-summary, .controls button { white-space: nowrap; }
+  .controls button { white-space: nowrap; }
+
+  .logo { display: inline-flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; border-radius: 8px; }
+  .logo-mark { width: 26px; height: 26px; }
+  .logo-lines { fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; }
+  .logo-faint { opacity: 0.45; }
+  .logo-dots { fill: var(--text); }
 
   header h1 {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
 
-  /* The open session gets what's left of the header; hovering shows all of it. */
   .session-name {
-    flex: 1 1 140px;
+    flex: 1;
     min-width: 0;
-    padding-left: 12px;
-    border-left: 1px solid var(--border);
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .session-name:empty { display: none; }
@@ -189,29 +193,9 @@
 
   .local-badge[hidden] { display: none; }
 
-  .live-pill {
-    --c: var(--c-live);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--c) 12%, var(--panel));
-    color: var(--c);
-    border: 1px solid color-mix(in srgb, var(--c) 35%, var(--panel));
-  }
-
-  .live-pill.offline { --c: var(--c-blocked); }
-
-  .live-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
-    animation: pulse 1.8s infinite;
-  }
+  /* Only there when the page has lost the server: live is how it normally is. */
+  .live-pill { display: none; }
+  .live-pill.offline { display: inline; font-size: 12px; font-weight: 600; color: var(--hot-text); }
 
   @keyframes pulse {
     0%, 100% { opacity: 1; }
@@ -221,11 +205,11 @@
   /* ── View Mode Segmented Control ── */
   .view-switcher {
     display: inline-flex;
-    background: var(--control);
-    padding: 2px;
-    border-radius: 8px;
+    background: var(--panel);
+    padding: 3px;
+    border-radius: 999px;
     border: 1px solid var(--border);
-    margin-left: 6px;
+    box-shadow: 0 2px 10px var(--shadow);
   }
 
   .view-switcher button {
@@ -243,46 +227,54 @@
     background: var(--control-hover);
   }
 
-  .view-switcher button.active {
+  .view-switcher button.active { background: var(--control-hover); color: var(--text); }
+
+  .session-head { padding: 14px 16px 10px; }
+  body.no-session .session-head { display: none; }
+  .session-head-row { display: flex; align-items: center; gap: 10px; }
+  .progress-summary { flex-wrap: wrap; margin-top: 7px; font-size: 12px; color: var(--muted); }
+  .progress-summary[hidden] { display: none; }
+  #progress-beads { display: inline-flex; }
+  #sync-git-btn { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: var(--control); color: var(--text); font-size: 11.5px; }
+  #sync-git-btn:hover:not(:disabled) { background: var(--control-hover); }
+
+  /* Progress as beads on an axon, in the session's color (viewer/mini-cell.ts). */
+  .beads { flex-shrink: 0; }
+  .bead { fill: var(--i); }
+  .bead-now { fill: var(--k); stroke: var(--i); stroke-width: 1.6; }
+  .bead-hot { fill: var(--hot); }
+  .bead-next { fill: none; stroke: var(--dim); stroke-width: 1.4; }
+  .bead-axon { stroke: var(--i); stroke-width: 2.2; }
+  .bead-axon-next { stroke: var(--dim); stroke-width: 1.4; stroke-dasharray: 1.5 2.5; }
+  .mini-cell { width: 26px; height: 26px; flex-shrink: 0; overflow: visible; }
+  .mini-cell .n-outline { fill: none; stroke-width: 7; stroke-dasharray: 11 8.5; }
+
+  .sessions-foot { display: flex; gap: 2px; padding: 6px 10px 8px; }
+  .sessions-foot button { padding: 4px 8px; background: none; color: var(--muted); font-size: 11.5px; }
+  .sessions-foot button:hover { background: var(--control); color: var(--text); }
+  .sessions-foot button[aria-pressed="true"] { color: var(--blue); }
+
+  /* Shows or hides the panel it's on the edge of. */
+  .edge-toggle {
+    position: absolute;
+    top: 50%;
+    z-index: 15;
+    width: 16px;
+    height: 54px;
+    margin-top: -27px;
+    padding: 0;
+    justify-content: center;
     background: var(--panel);
-    color: var(--blue);
-    box-shadow: 0 1px 3px var(--shadow);
-  }
-
-  .label-short { display: none; }
-
-  .progress-summary {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-left: 4px;
-    padding-left: 12px;
-    border-left: 1px solid var(--border);
-    font-size: 12px;
     color: var(--muted);
+    font-size: 15px;
   }
-
-  .progress-bar-wrap {
-    width: 90px;
-    height: 7px;
-    background: var(--border-soft);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-
-  .progress-bar-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--c-in_progress), var(--c-completed));
-    width: 0%;
-    transition: width 0.3s ease;
-  }
-
-  #toolbar {
-    margin-left: auto;
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
+  .edge-toggle:hover { background: var(--control-hover); color: var(--text); }
+  #sessions-toggle { left: var(--sessions-w); border-radius: 0 10px 10px 0; }
+  #sidebar-toggle { right: var(--sidebar-w); border-radius: 10px 0 0 10px; }
+  #sessions-toggle::before { content: "›"; }
+  #sessions-toggle[aria-expanded="true"]::before { content: "‹"; }
+  #sidebar-toggle::before { content: "‹"; }
+  #sidebar-toggle[aria-expanded="true"]::before { content: "›"; }
 
   button {
     background: var(--blue);
@@ -321,14 +313,16 @@
 
   /* ── Sessions (left) ── */
   #sessions {
-    width: 260px;
+    width: var(--sessions-w);
     background: var(--panel);
-    border-right: 1px solid var(--border);
+    border-radius: 0 16px 0 0;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
   }
 
+  body.sessions-collapsed { --sessions-w: 0px; }
+  body.sidebar-collapsed { --sidebar-w: 0px; }
   body.sessions-collapsed #sessions { display: none; }
   body.sidebar-collapsed #sidebar { display: none; }
 
@@ -336,21 +330,19 @@
   .drawer-backdrop { display: none; }
 
   .sessions-head {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border);
+    padding: 12px 12px 8px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 9px;
   }
 
   .sessions-head-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--muted);
   }
 
@@ -362,7 +354,7 @@
   }
 
   .sessions-search-row { display: flex; gap: 6px; }
-  .sessions-search-row button { flex-shrink: 0; padding: 3px 7px; font-size: 11px; }
+  .sessions-search-row button { flex-shrink: 0; padding: 3px 10px; font-size: 11px; border-radius: 999px; }
   .sessions-search-row button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
   #archived-toggle[hidden], #notify-btn[hidden] { display: none; }
 
@@ -375,7 +367,7 @@
     background: none;
     color: var(--muted);
     font-size: 11px;
-    border-radius: 5px;
+    border-radius: 999px;
   }
 
   .session-status button:hover { background: var(--control); color: var(--text); }
@@ -384,11 +376,11 @@
   #session-search {
     flex: 1;
     min-width: 0;
-    padding: 5px 8px;
+    padding: 6px 12px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 999px;
     font-size: 12px;
-    background: var(--panel);
+    background: var(--bg);
     color: var(--text);
   }
 
@@ -415,27 +407,28 @@
   .sessions-unreadable-item { margin-top: 4px; }
   .sessions-unreadable-item .session-action { position: static; opacity: 1; }
 
+  /* A session: its neuron, and beside it what it's called and where it is. */
   .session-item {
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid transparent;
+    display: flex;
+    gap: 7px;
+    padding: 9px 10px 9px 6px;
+    border-radius: 14px;
     cursor: pointer;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
   }
+  .session-item > .mini-cell { width: 34px; height: 34px; margin-top: -4px; }
+  .session-body { flex: 1; min-width: 0; }
 
   .session-item:hover { background: var(--control); }
-
-  .session-item.active {
-    background: color-mix(in srgb, var(--blue) 10%, var(--panel));
-    border-color: color-mix(in srgb, var(--blue) 35%, var(--panel));
-  }
+  .session-item.active { background: color-mix(in srgb, var(--m) 55%, var(--panel)); }
 
   .session-title {
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.35;
   }
 
   .session-live-dot {
@@ -459,38 +452,26 @@
   .session-worktree { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
   .session-task {
-    color: color-mix(in srgb, var(--c-in_progress) var(--tone-text), var(--text));
+    color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .session-task.blocked { color: color-mix(in srgb, var(--c-blocked) var(--tone-text), var(--text)); }
+  .session-task.blocked { color: var(--hot-text); font-weight: 600; }
 
   /* An active task nothing has touched for a while: probably abandoned. */
   .session-task.idle { color: var(--muted); opacity: 0.75; }
 
   /* Another session changed some of the same files. */
   .overlap-line, .overlap-note {
-    --c: var(--c-hypothesis);
     margin-top: 4px;
     font-size: 11px;
     line-height: 1.35;
-    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
+    color: var(--hot-text);
     overflow-wrap: anywhere;
   }
   .overlap-note a { color: inherit; font-weight: 600; }
-
-  .session-badge {
-    flex-shrink: 0;
-    padding: 0 5px;
-    border-radius: 999px;
-    font-size: 10px;
-    font-weight: 600;
-    white-space: nowrap;
-    background: color-mix(in srgb, var(--c) var(--tint-strong), var(--panel));
-    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
-  }
 
   .session-progress {
     display: flex;
@@ -498,10 +479,9 @@
     gap: 6px;
     margin-top: 5px;
     font-size: 10.5px;
+    white-space: nowrap;
     color: var(--muted);
   }
-
-  .session-progress .progress-bar-wrap { width: 60px; height: 5px; }
 
   .session-group + .session-group { margin-top: 6px; }
 
@@ -590,18 +570,16 @@
   .session-action:hover { background: var(--control-hover); color: var(--text); }
   .session-action.danger:hover { color: var(--c-blocked); border-color: var(--c-blocked); }
 
-  /* The session timeline: a strip under the header. */
+  /* The session timeline: a strip over its map. */
   .timeline {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-shrink: 0;
     height: 28px;
-    padding: 0 18px;
+    padding: 0 26px;
     font-size: 11px;
     color: var(--muted);
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
   }
   .timeline[hidden] { display: none; }
   .tl-edge { white-space: nowrap; }
@@ -639,6 +617,8 @@
   .tl-mark-blocked { background: var(--c-blocked); }
   .tl-mark:hover, .tl-mark:focus-visible, .tl-blocked:hover, .tl-blocked:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
   @media (max-width: 900px) { .tl-summary { display: none; } }
+
+  .map-column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
   #viewport {
     flex: 1;
@@ -835,6 +815,8 @@
   .hue-teal { --m: var(--teal-m); --i: var(--teal-i); --k: var(--teal-k); }
   .hue-grey { --m: var(--grey-m); --i: var(--grey-i); --k: var(--grey-k); }
   /* Waiting on you, or a risk. After the hues: it wins over them. */
+  /* Until something says whose it is. */
+  :where(#sidebar, .peek) { --m: var(--blue-m); --i: var(--blue-i); --k: var(--blue-k); }
   .hot { --m: var(--hot); --i: var(--hot); --k: var(--on-hot); }
 
   .n-membrane, .n-dendrites { fill: var(--m); }
@@ -943,78 +925,56 @@
 
   /* ── Sidebar Inspector ── */
   #sidebar {
-    width: 370px;
+    width: var(--sidebar-w);
     background: var(--panel);
-    border-left: 1px solid var(--border);
+    border-radius: 16px 0 0 0;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
   }
 
-  .sidebar-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border);
-    background: var(--panel-2);
-  }
+  .sidebar-tabs { display: flex; gap: 2px; padding: 0 12px 8px; }
 
   .sidebar-tab {
     flex: 1;
     justify-content: center;
-    padding: 10px 6px;
+    padding: 6px;
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
     color: var(--muted);
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
     background: none;
-    border-radius: 0;
+    border-radius: 999px;
   }
 
-  .sidebar-tab:hover {
-    color: var(--text);
-    background: var(--control);
-  }
-
-  .sidebar-tab.active {
-    color: var(--blue);
-    border-bottom-color: var(--blue);
-    background: var(--panel);
-  }
+  .sidebar-tab:hover { color: var(--text); background: var(--control); }
+  .sidebar-tab.active { color: var(--text); background: var(--control-hover); }
 
   .sidebar-content {
     flex: 1;
     overflow-y: auto;
-    padding: 16px;
+    padding: 10px 16px 16px;
   }
 
   .sidebar-content:focus { outline: none; }
 
   .section-title {
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
+    color: var(--text);
     margin-bottom: 8px;
-    margin-top: 16px;
+    margin-top: 22px;
   }
+  .section-more { font-weight: 400; color: var(--muted); }
 
   .section-title:first-child { margin-top: 0; }
 
-  .inspector-card {
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px;
-    margin-bottom: 12px;
-  }
-
-  .inspector-title {
-    font-size: 15px;
-    font-weight: 600;
-    margin-bottom: 6px;
-    overflow-wrap: anywhere;
-  }
+  .inspector-card { display: flex; gap: 12px; margin-bottom: 14px; }
+  .inspector-card > .mini-cell { width: 58px; height: 58px; margin: 2px 0 0 -6px; }
+  .inspector-about { flex: 1; min-width: 0; }
+  .inspector-title { font-size: 16px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .inspector-state { margin: 4px 0 2px; font-size: 12.5px; color: var(--muted); }
+  .inspector-state.hot-state { color: var(--hot-text); font-weight: 600; }
 
   .breadcrumb {
     display: flex;
@@ -1039,22 +999,10 @@
   .crumb:hover, .copy-id:hover { background: none; color: var(--blue); }
 
   /* Badges: tinted background and readable text from the element's tone. */
-  .status-tag, .type-tag, .action-badge, .kind-badge {
+  .action-badge, .kind-badge {
     background: color-mix(in srgb, var(--c) var(--tint-strong), var(--panel));
     color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
   }
-
-  .status-tag, .type-tag {
-    --c: var(--c-component);
-    display: inline-block;
-    font-size: 10.5px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    text-transform: uppercase;
-  }
-
-  .type-tag { border: 1px solid color-mix(in srgb, var(--c) 35%, var(--panel)); }
 
   /* Answering a waiting agent. The box grows with the answer where the browser can, because a size
      you drag it to would be lost on the next live update. */
@@ -1082,16 +1030,7 @@
   }
   .reply-text:focus { outline: none; border-color: var(--blue); }
 
-  .notes-box {
-    font-size: 12.5px;
-    line-height: 1.5;
-    color: var(--text-2);
-    background: var(--panel);
-    border: 1px solid var(--border-soft);
-    border-radius: 6px;
-    padding: 10px;
-    white-space: pre-wrap;
-  }
+  .notes-box { font-size: 13px; line-height: 1.55; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 
   .link-item {
     display: block;
@@ -1101,48 +1040,49 @@
     color: var(--text);
     text-align: left;
     overflow-wrap: anywhere;
-    background: var(--panel-2);
-    border: 1px solid var(--border-soft);
-    border-radius: 6px;
-    padding: 8px 10px;
-    margin-bottom: 6px;
+    background: none;
+    border-radius: 12px;
+    padding: 7px 10px;
     cursor: pointer;
   }
-  .link-item:hover { background: var(--panel-2); border-color: var(--blue); }
+  .link-item:hover { background: var(--control); }
   .link-item-line { display: block; }
   .link-item-notes { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
-  .child-item { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; }
-  .child-item > :first-child { flex-shrink: 0; }
-  .status-icon { font-weight: 700; color: color-mix(in srgb, var(--c) var(--tone-text), var(--text)); }
+  .link-verb { color: var(--muted); }
 
-  /* Now / Next: the session's blocked, active and next tasks, at the top of the root's Inspector. */
-  .now-next-item { border-left: 3px solid var(--c); padding: 7px 10px; }
-  .now-next-label {
-    font-size: 10.5px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin-right: 4px;
-    color: color-mix(in srgb, var(--c) var(--tone-text), var(--text));
+  /* Steps in a list, joined down their cells like the plan is on the map. */
+  .child-item, .now-next-item { position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 8px 5px 2px; }
+  .cell-line > .link-item + .link-item::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: -9px;
+    height: 18px;
+    border-left: 2px solid var(--i);
   }
+  .cell-line > .link-item > .mini-cell { position: relative; }
+  .child-item > .status-icon { width: 26px; height: 26px; }
+  .item-kind { margin-left: auto; flex-shrink: 0; font-size: 11px; color: var(--muted); }
+  .now-next-item { align-items: flex-start; }
+  .now-next-item > .mini-cell { margin-top: -4px; }
+  .now-next-label { font-weight: 700; margin-right: 3px; }
+  .look-hot + span .now-next-label { color: var(--hot-text); }
+  .status-icon { width: 18px; height: 18px; vertical-align: -4px; }
   .now-next-done { font-size: 12.5px; color: color-mix(in srgb, var(--c-completed) var(--tone-text), var(--text)); }
 
   .file-item {
-    border: 1px solid var(--border-soft);
-    background: var(--panel);
-    border-radius: 8px;
-    padding: 10px;
-    margin-bottom: 8px;
+    border: 1px solid transparent;
+    background: var(--panel-2);
+    border-radius: 14px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
     cursor: pointer;
     transition: border-color 0.15s, box-shadow 0.15s;
     /* Task names, summaries and symbols are agents' text: one long unbroken word mustn't scroll the panel sideways. */
     overflow-wrap: anywhere;
   }
 
-  .file-item:hover {
-    border-color: var(--blue);
-    box-shadow: 0 2px 6px var(--shadow);
-  }
+  .file-item:hover { border-color: var(--dim); }
 
   .file-item.active-highlight {
     border-color: var(--purple);
@@ -1343,12 +1283,30 @@
     margin-top: 4px;
   }
 
+  /* Each entry is a bead on the session's axon. */
   .activity-item {
-    border-left: 2px solid var(--border);
-    padding-left: 10px;
-    margin-bottom: 12px;
-    font-size: 12px;
+    position: relative;
+    padding: 5px 8px 9px 24px;
+    font-size: 12.5px;
     overflow-wrap: anywhere;
+  }
+  .activity-item::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 0;
+    bottom: 0;
+    border-left: 2px solid var(--m);
+  }
+  .activity-item::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 9px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--i);
   }
 
   /* Entries about a node are buttons that show it on the map. */
@@ -1357,17 +1315,16 @@
     width: 100%;
     background: none;
     color: inherit;
-    border-radius: 0;
-    padding: 2px 0 2px 10px;
+    border-radius: 10px;
     font-weight: inherit;
     text-align: left;
     cursor: pointer;
   }
-  button.activity-item:hover { border-left-color: var(--blue); background: var(--control-hover); }
-  button.activity-item.active { border-left-color: var(--blue); }
+  button.activity-item:hover { background: var(--control); }
+  button.activity-item.active::after { background: var(--k); box-shadow: 0 0 0 2px var(--i); }
 
   /* Logged since you last looked. */
-  .activity-item.unseen { border-left-color: var(--blue); }
+  .activity-item.unseen::after { background: var(--blue); }
   .activity-new {
     margin-left: 4px;
     padding: 0 5px;
@@ -1401,9 +1358,7 @@
     align-items: center;
     gap: 8px;
     margin: 4px 0 10px;
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 11px;
     color: var(--muted);
   }
   .activity-seen-divider::before, .activity-seen-divider::after {
@@ -1427,19 +1382,19 @@
     display: block;
     flex: 1;
     overflow: auto;
-    padding: 16px;
+    padding: 10px 16px 16px 26px;
   }
-  body.overview-open #viewport,
+  body.overview-open .map-column,
   body.overview-open #sidebar,
-  body.overview-open .view-switcher,
-  body.overview-open #sync-git-btn,
   body.overview-open #sidebar-toggle { display: none; }
 
-  .overview-btn[aria-pressed="true"], #notify-btn[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--blue) 12%, var(--panel));
-    border-color: var(--blue);
-    color: var(--blue);
-  }
+  .overview-btn { width: 100%; gap: 9px; padding: 9px 12px; border-radius: 14px; background: var(--control); color: var(--text); font-size: 13px; font-weight: 600; }
+  .overview-btn:hover { background: var(--control-hover); }
+  .overview-btn[aria-pressed="true"] { background: var(--blue-m); }
+  .overview-btn svg { width: 30px; height: 16px; fill: var(--blue-i); stroke: none; }
+  .overview-btn path { stroke: var(--blue-i); stroke-width: 2.4; }
+  .overview-btn .overview-now { fill: var(--blue-k); }
+  .overview-btn .overview-next { fill: var(--panel); stroke: var(--dim); stroke-width: 1.6; }
 
   .overview-filters {
     display: flex;
@@ -1626,23 +1581,22 @@
     border: 1px solid var(--border);
   }
 
-  /* Find box: top left of the canvas. */
+  /* Top left of the canvas: the find box, and which part of the session the map shows. */
+  .map-top { position: absolute; top: 12px; left: 24px; right: 24px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
+  .map-top > * { pointer-events: auto; }
   .map-search {
-    position: absolute;
-    top: 12px;
-    left: 12px;
     display: flex;
     align-items: center;
     gap: 6px;
     background: var(--panel);
-    padding: 4px 8px;
-    border-radius: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
     box-shadow: 0 2px 10px var(--shadow);
     border: 1px solid var(--border);
   }
   .map-search:focus-within { border-color: var(--blue); }
   .map-search input {
-    width: min(220px, 45vw);
+    width: min(190px, 45vw);
     border: none;
     background: transparent;
     color: var(--text);
@@ -1913,35 +1867,26 @@
 
   /* ── Narrower screens ── */
   /* The header shortens its labels so the session name stays readable. */
-  @media (max-width: 1600px) {
-    .label-long { display: none; }
-    .label-short { display: inline; }
-  }
-
-  @media (max-width: 1400px) {
-    #toolbar .btn-label, .overview-btn .btn-label { display: none; }
-    #toolbar button { padding: 5px 9px; }
-  }
 
   @media (max-width: 1200px) {
-    .sessions-search-row .btn-label { display: none; }
-    #sessions { width: 220px; }
-    #sidebar { width: 310px; }
+    body { --sessions-w: 235px; --sidebar-w: 310px; }
   }
 
   /* Side-pane widths: sessions become a drawer and the sidebar moves below the canvas. */
   @media (max-width: 900px) {
-    header { padding: 8px 12px; }
-    .view-switcher { margin-left: 0; }
-    .progress-summary { margin-left: 0; padding-left: 0; border-left: none; }
-
+    body, body.sessions-collapsed { --sessions-w: 0px; }
+    body.sessions-open { --sessions-w: min(300px, 85vw); }
+    #sessions-toggle { z-index: 31; }
+    /* The panel is below the canvas, so its handle lies on its top edge. */
+    #sidebar-toggle { top: auto; right: 50%; bottom: 42%; width: 54px; height: 16px; margin: 0 -27px 0 0; border-radius: 10px 10px 0 0; }
+    body.sidebar-collapsed #sidebar-toggle { bottom: 0; }
+    #sidebar-toggle::before { transform: rotate(90deg); }
     .workspace { flex-direction: column; }
     #sessions, body.sessions-collapsed #sessions { display: none; }
     body.sessions-open #sessions {
       display: flex;
       position: absolute;
       inset: 0 auto 0 0;
-      width: min(300px, 85vw);
       z-index: 30;
       box-shadow: 0 8px 30px var(--shadow);
     }
@@ -1952,16 +1897,15 @@
       z-index: 25;
       background: color-mix(in srgb, #000 35%, transparent);
     }
-    #viewport { min-height: 200px; }
+    .map-column { min-height: 200px; }
     #sidebar {
       width: auto;
       flex: 0 0 42%;
       min-height: 0;
-      border-left: none;
-      border-top: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
     }
     .legend { flex-basis: 100%; max-width: none; }
-    .canvas-bottom { left: 10px; right: 10px; bottom: 10px; }
+    .canvas-bottom { left: 10px; right: 10px; bottom: 24px; }
 
     /* No room beside the board: peek is a sheet along the bottom. */
     .peek {
@@ -1979,52 +1923,31 @@
 </head>
 <body class="no-session">
 <header>
-  <button id="sessions-toggle" class="secondary" title="Show/hide sessions" aria-label="Show or hide sessions" aria-controls="sessions">☰</button>
-  <h1>Synapse</h1>
-  <button id="overview-btn" class="secondary overview-btn" aria-pressed="false" aria-controls="overview" title="Every session's agent at a glance ( o )">⊞<span class="btn-label"> Overview</span></button>
-  <span id="session-name" class="session-name"></span>
-  <span id="local-badge" class="local-badge" hidden>Local file</span>
-  <span id="live-indicator" class="live-pill">
-    <span class="live-dot"></span>
-    <span id="live-text">Live</span>
-  </span>
-
-  <div class="view-switcher" id="view-switcher">
-    <button data-mode="all" class="active" aria-pressed="true" title="Split View (Plan + HLD)"><span class="label-long">Split View (Plan + HLD)</span><span class="label-short">Split</span></button>
-    <button data-mode="plan" aria-pressed="false" title="Plan & Tasks"><span class="label-long">Plan & Tasks</span><span class="label-short">Plan</span></button>
-    <button data-mode="hld" aria-pressed="false" title="Code Mental Model (HLD)"><span class="label-long">Code Mental Model (HLD)</span><span class="label-short">HLD</span></button>
-  </div>
-
-  <div class="progress-summary" id="progress-summary" style="display:none;">
-    <div class="progress-bar-wrap">
-      <div class="progress-bar-fill" id="progress-bar-fill"></div>
-    </div>
-    <span id="progress-text">0/0 tasks · 0 files</span>
-  </div>
-
-  <div id="toolbar">
-    <button id="sync-git-btn" class="secondary" disabled title="Sync uncommitted git status & diff into current mindmap">⎇<span class="btn-label"> Sync Git</span></button>
-    <button id="refresh-btn" class="secondary" title="Refresh">↻<span class="btn-label"> Refresh</span></button>
-    <button id="upload-btn" class="secondary" title="Open a mindmap JSON file">📁<span class="btn-label"> Open</span></button>
-    <button id="notify-btn" class="secondary" aria-pressed="false" aria-label="Desktop notifications" hidden>🔕</button>
-    <input type="file" id="file-upload" accept=".json">
-    <button id="sidebar-toggle" class="secondary" title="Show/hide the side panel ( ] )" aria-label="Show or hide the side panel" aria-controls="sidebar" aria-expanded="true">◨</button>
-  </div>
+  <a class="logo" href="#overview" title="Every session at a glance ( o )" aria-label="Synapse, every session">
+    <svg class="logo-mark" viewBox="4 6 56 54" aria-hidden="true">
+      <g class="logo-lines"><path d="M32 33 15 20M32 33 49 17M32 33 17 48M32 33 50 46"/><path class="logo-faint" d="M15 20 49 17M49 17 50 46M17 48 50 46"/></g>
+      <g class="logo-dots"><circle cx="32" cy="33" r="7"/><circle cx="15" cy="20" r="5"/><circle cx="49" cy="17" r="5"/><circle cx="17" cy="48" r="5"/><circle cx="50" cy="46" r="5"/></g>
+    </svg>
+    <h1>Synapse</h1>
+  </a>
+  <span id="live-indicator" class="live-pill" role="status"><span id="live-text"></span></span>
 </header>
-
-<div id="timeline" class="timeline" hidden></div>
 
 <div class="workspace">
   <div id="drawer-backdrop" class="drawer-backdrop"></div>
   <aside id="sessions">
     <div class="sessions-head">
+      <button id="overview-btn" class="overview-btn" aria-pressed="false" aria-controls="overview" title="Every session's agent at a glance ( o )">
+        <svg viewBox="0 0 30 16" aria-hidden="true"><path d="M5 8H25"/><circle cx="5" cy="8" r="3.4"/><circle class="overview-now" cx="15" cy="8" r="5.4"/><circle class="overview-next" cx="25" cy="8" r="3"/></svg>
+        Overview
+      </button>
       <div class="sessions-head-row">
         <span id="sessions-count">Sessions</span>
         <kbd title="Switch session">⌥↑ / ⌥↓</kbd>
       </div>
       <div class="sessions-search-row">
         <input id="session-search" type="search" placeholder="Filter sessions…" aria-label="Filter sessions">
-        <button id="recent-toggle" class="secondary" aria-pressed="false" aria-label="Recent" title="List every session newest first, without repository groups">◷<span class="btn-label"> Recent</span></button>
+        <button id="recent-toggle" class="secondary" aria-pressed="false" aria-label="Recent" title="List every session newest first, without repository groups">Recent</button>
         <button id="archived-toggle" class="secondary" aria-pressed="false" title="Show archived sessions" hidden>Archived</button>
       </div>
       <div id="session-status" class="session-status" role="group" aria-label="Show sessions that are">
@@ -2036,15 +1959,31 @@
     </div>
     <div id="session-list"></div>
     <div id="sessions-unreadable" hidden></div>
+    <div id="toolbar" class="sessions-foot">
+      <button id="refresh-btn" title="Read every session again">Refresh</button>
+      <button id="upload-btn" title="Open a mindmap JSON file">Open file</button>
+      <button id="notify-btn" aria-pressed="false" hidden>Notify me</button>
+      <input type="file" id="file-upload" accept=".json">
+    </div>
   </aside>
+  <button id="sessions-toggle" class="edge-toggle" title="Show/hide sessions" aria-label="Show or hide sessions" aria-controls="sessions"></button>
 
+  <div class="map-column">
+  <div id="timeline" class="timeline" hidden></div>
   <div id="viewport">
     <svg id="svg" role="tree" aria-label="Mindmap cards"></svg>
     <div id="view-empty" class="view-empty" hidden></div>
+    <div class="map-top">
     <div class="map-search" role="search">
       <input id="map-search" type="search" placeholder="Find a card, file or symbol" aria-label="Find on the map" autocomplete="off" spellcheck="false">
       <kbd title="Press / to find">/</kbd>
       <span id="map-search-count" class="map-search-count" aria-live="polite"></span>
+    </div>
+    <div class="view-switcher" id="view-switcher" role="group" aria-label="What the map shows">
+      <button data-mode="all" class="active" aria-pressed="true" title="Split View (Plan + HLD)">Split</button>
+      <button data-mode="plan" aria-pressed="false" title="Plan & Tasks">Plan</button>
+      <button data-mode="hld" aria-pressed="false" title="Code Mental Model (HLD)">Code</button>
+    </div>
     </div>
     <div id="minimap" class="minimap" aria-hidden="true" hidden>
       <svg id="minimap-svg">
@@ -2093,11 +2032,25 @@
     </div>
   </div>
 
+  </div>
+
   <main id="overview" class="overview" aria-label="Overview of every session"></main>
 
   <aside id="peek" class="peek" role="dialog" aria-modal="false" tabindex="-1" hidden></aside>
 
+  <button id="sidebar-toggle" class="edge-toggle" title="Show/hide the side panel ( ] )" aria-label="Show or hide the side panel" aria-controls="sidebar" aria-expanded="true"></button>
   <aside id="sidebar">
+    <div class="session-head">
+      <div class="session-head-row">
+        <span id="session-name" class="session-name"></span>
+        <span id="local-badge" class="local-badge" hidden>Local file</span>
+      </div>
+      <div class="session-head-row progress-summary" id="progress-summary" hidden>
+        <span id="progress-beads"></span>
+        <span id="progress-text"></span>
+        <button id="sync-git-btn" disabled title="Sync uncommitted git status & diff into current mindmap">Sync Git</button>
+      </div>
+    </div>
     <div class="sidebar-tabs" role="tablist" aria-label="Details">
       <button class="sidebar-tab active" data-tab="inspector" role="tab" aria-selected="true" aria-controls="sidebar-content">Inspector</button>
       <button class="sidebar-tab" data-tab="files" id="tab-files-btn" role="tab" aria-selected="false" aria-controls="sidebar-content">Changes (0)</button>

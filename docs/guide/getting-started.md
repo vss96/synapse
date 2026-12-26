@@ -50,7 +50,7 @@ A typical session in the viewer looks like this:
 1. **A new session appears** in the left sidebar as soon as the agent calls `create_mindmap`. Its plan steps show up under the root, with the first one in progress.
 2. **The mental model fills in.** When the agent explores the code, it calls `map_architecture`, and a "Code Mental Model (HLD)" branch appears. It holds components, data flows, decisions, hypotheses, and risks, connected by labeled arrows.
 3. **Files attach to tasks.** Each `log_file_touch` call adds a file chip to the active task, along with a tally of changes such as `+2 ✱1`. Open the **Changes** tab to see every file and change, newest first.
-4. **Progress moves.** When the agent calls `update_plan_status`, the finished step turns green and the next one becomes active. The progress bar in the header updates.
+4. **Progress moves.** When the agent calls `update_plan_status`, the finished step's cell settles and the next one becomes the large, bright one. The session's progress updates too.
 
 ![Plan & Tasks view with the Changes tab filtered to fixes](../screenshots/plan-and-files.png)
 

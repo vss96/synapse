@@ -9,9 +9,9 @@ import type { NowNext } from "./now-next.js";
 /** The Now / Next tasks in the order they're listed, each with what it's listed as. */
 export function nowNextTasks({ blocked, working, next }: NowNext): { task: TaskNode; label: string }[] {
   return [
-    ...blocked.map((task) => ({ task, label: "✖ Blocked" })),
-    ...working.map((task) => ({ task, label: "◐ Now" })),
-    ...(next ? [{ task: next, label: "○ Next" }] : []),
+    ...blocked.map((task) => ({ task, label: "Needs you:" })),
+    ...working.map((task) => ({ task, label: "Now:" })),
+    ...(next ? [{ task: next, label: "Next:" }] : []),
   ];
 }
 

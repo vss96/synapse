@@ -43,7 +43,7 @@ The agent doesn't have to log every file by hand. Two mechanisms attach changed 
 
 ### Git sync
 
-Git sync runs when the agent calls `sync_git_status` or when you click **⎇ Sync Git** in the viewer. It runs `git status --porcelain -z` and `git diff --numstat -z HEAD` in the workspace and attaches each changed file to the active task:
+Git sync runs when the agent calls `sync_git_status` or when you click **Sync Git** in the viewer. It runs `git status --porcelain -z` and `git diff --numstat -z HEAD` in the workspace and attaches each changed file to the active task:
 
 | Git status | Action recorded |
 |---|---|

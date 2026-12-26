@@ -4,6 +4,8 @@ import type { MindmapDocument, MindmapList, MindmapListItem, QuestionViews } fro
 import { requestFreshView } from "./canvas.js";
 import { loadCollapsed } from "./collapse.js";
 import { fileCountText } from "./display.js";
+import { hueOf } from "./hue.js";
+import { miniCell, progressBeads, sessionLook } from "./mini-cell.js";
 import { byId, errorMessage, escXml, serverJson, setHtml } from "./dom.js";
 import { ROOT } from "./layout.js";
 import { overlapLines } from "./overlap-view.js";
@@ -111,12 +113,6 @@ function saveCollapsedGroups() {
   }
 }
 
-/** What a row says about a session that needs attention, or needs none. */
-function stateBadge(s: MindmapListItem) {
-  if (s.blockedTasks > 0) return `<span class="session-badge tone-blocked" title="${s.blockedTasks} blocked task${s.blockedTasks === 1 ? "" : "s"}">✖ ${s.blockedTasks} blocked</span>`;
-  return isFinished(s) ? `<span class="session-badge tone-completed" title="Every task is completed">✔ done</span>` : "";
-}
-
 /** The session whose Delete button was clicked once; the next click there deletes it. */
 let armedDelete: string | null = null;
 let armedAt = 0;
@@ -153,9 +149,14 @@ function placeHtml(s: MindmapListItem, flat: boolean) {
   return place.length ? `<span class="session-worktree">· ${escXml(place.join(" · "))}</span>` : "";
 }
 
+/** What a row says is waiting on you: the latest blocked step, and how many more there are. */
+function needs(s: MindmapListItem): string {
+  if (!s.blockedTask) return `${s.blockedTasks} blocked step${s.blockedTasks === 1 ? "" : "s"}`;
+  return s.blockedTasks > 1 ? `${s.blockedTask} (+${s.blockedTasks - 1} more)` : s.blockedTask;
+}
+
 /** `flat`: no repository heading over the row, so it names its own. `marked`: nor does one say it's pinned. */
 function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string, marked = false) {
-  const pct = s.totalTasks > 0 ? Math.round((s.completedTasks / s.totalTasks) * 100) : 0;
   const open = s.id === state.currentId;
   const nowMs = Date.now();
   const live = nowMs - new Date(s.updatedAt).getTime() < LIVE_WINDOW_MS;
@@ -165,17 +166,20 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string,
     ? `<button class="session-action" data-action="restore" data-focus="restore:${escXml(s.id)}" title="Restore this session">Restore</button>${deleteButton(s.id)}`
     : `${pinButton(s.id)}<button class="session-action" data-action="archive" data-focus="archive:${escXml(s.id)}" title="Archive this session">Archive</button>`;
   return `
-    <div class="session-item ${open ? "active" : ""} ${s.archivedAt ? "archived" : ""} ${unseen ? "unseen" : ""}" data-session-id="${escXml(s.id)}" title="${escXml(s.title)}${s.workspacePath ? `\n${escXml(s.workspacePath)}` : ""}">
-      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${marked ? PIN_MARK : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a>${stateBadge(s)}</div>
+    <div class="session-item hue-${isFinished(s) ? "grey" : hueOf(s.id)} ${open ? "active" : ""} ${s.archivedAt ? "archived" : ""} ${unseen ? "unseen" : ""}" data-session-id="${escXml(s.id)}" title="${escXml(s.title)}${s.workspacePath ? `\n${escXml(s.workspacePath)}` : ""}">
+      ${miniCell(sessionLook(s), s.id)}
+      <div class="session-body">
+      <div class="session-title">${live ? `<span class="session-live-dot" title="Updated in the last 2 minutes"></span>` : ""}${unseen ? `<span class="unseen-dot" title="Changed since you last looked"></span>` : ""}${marked ? PIN_MARK : ""}<a class="session-title-text" href="${escXml(sessionHash(s.id))}" data-focus="open:${escXml(s.id)}" ${open ? `aria-current="true"` : ""}>${escXml(s.title)}</a></div>
       <div class="session-sub">${escXml(timeAgo(s.updatedAt))}${placeHtml(s, flat)}
         <span class="session-actions">${actions}</span>
       </div>
-      ${s.blockedTask && !s.archivedAt ? `<div class="session-task blocked" title="${escXml(s.blockedNote ? `Blocked: ${s.blockedNote}` : "Blocked")}">✖ ${escXml(s.blockedTask)}</div>` : ""}
-      ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>◐ ${escXml(s.activeTask)}</div>` : ""}
+      ${s.blockedTasks > 0 && !s.archivedAt ? `<div class="session-task blocked" ${s.blockedNote ? `title="${escXml(s.blockedNote)}"` : ""}>Needs you: ${escXml(needs(s))}</div>` : ""}
+      ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>Now: ${escXml(s.activeTask)}</div>` : ""}
       ${overlapLine}
       <div class="session-progress">
-        <div class="progress-bar-wrap"><div class="progress-bar-fill" style="width:${pct}%"></div></div>
-        <span>${s.completedTasks}/${s.totalTasks} tasks · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
+        ${progressBeads({ total: s.totalTasks, done: s.completedTasks, at: s.blockedTasks > 0 ? "hot" : s.activeTask ? "now" : null })}
+        <span>${s.totalTasks > 0 ? `${s.completedTasks} of ${s.totalTasks}` : "No steps yet"} · ${escXml(fileCountText(s.loggedFileCount, s.fileCount))}</span>
+      </div>
       </div>
     </div>`;
 }

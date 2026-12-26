@@ -4,7 +4,7 @@ import { aggregateFiles, isAutoDetected, isFileEvent, touchChanges, type Aggrega
 import { isChangeKind, isTask } from "../src/model/kinds.js";
 import type { ActivityEntry, CodeChange, FileTouch, MindmapDocument, MindmapNode, TaskNode } from "../src/model/schema.js";
 import { revealHighlighted, showNode } from "./canvas.js";
-import { CHANGE_KINDS, TYPE_BADGES, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
+import { CHANGE_KINDS, kindOf, nodeChanges, statusIconHtml, tallyChanges, tallyHtml, toneClass } from "./display.js";
 import { byId, errorMessage, escXml, serverJson, setHtml, truncate } from "./dom.js";
 import { EDITORS, EDITOR_NAMES, editorUrl, firstLine, isEditor } from "./editor-link.js";
 import { ROOT, ancestors, subtree } from "./layout.js";
@@ -27,10 +27,12 @@ import {
 import { MAX_ANSWER, postAnswer } from "./answer-send.js";
 import { overlapNotes } from "./overlap-view.js";
 import { matchingFile } from "./search.js";
+import { miniCell, nodeCell } from "./mini-cell.js";
+import { lookOf } from "./neuron-layout.js";
 import { markAllSeen } from "./seen-store.js";
 import { activityMessageHtml, nowNextTasks, taskLineHtml } from "./session-parts.js";
 import { FILE_PAGE, SIDEBAR_TABS, nodeById, render, resetFileList, state, unseenActivity } from "./state.js";
-import { dayLabel } from "./time.js";
+import { dayLabel, timeAgo } from "./time.js";
 import { toast } from "./toast.js";
 import { changedHeadHtml, reviewOf, viewedBoxHtml, type Review } from "./viewed.js";
 import { setViewed, viewedIn } from "./viewed-store.js";
@@ -176,21 +178,20 @@ function childrenHtml(doc: MindmapDocument, node: MindmapNode): string {
   const below = subtree(doc, node).filter((n) => n.id !== node.id);
   const tasks = below.filter(isTask);
   const done = tasks.filter((n) => n.status === "completed").length;
-  const progress = tasks.length ? ` · ${done}/${tasks.length} tasks done` : "";
+  const progress = tasks.length ? ` · ${done} of ${tasks.length} steps done` : "";
   const rows = children.map((child) => {
-    const status = isTask(child) ? statusIconHtml(child.status) : `<span class="type-tag ${toneClass(child.type)}">${escXml(child.type.replace("_", " "))}</span>`;
-    return `<button class="link-item child-item" data-jump-node="${escXml(child.id)}" data-focus="child:${escXml(child.id)}">${status} <span>${escXml(child.label)}</span></button>`;
+    return `<button class="link-item child-item" data-jump-node="${escXml(child.id)}" data-focus="child:${escXml(child.id)}">${isTask(child) ? statusIconHtml(child.status) : nodeCell(child)} <span>${escXml(child.label)}</span>${isTask(child) ? "" : `<span class="item-kind">${escXml(kindName(child))}</span>`}</button>`;
   });
   return `
-    <div class="section-title">Child Nodes (${children.length})${progress} ${tallyHtml(below.flatMap(nodeChanges))}</div>
-    ${rows.join("")}`;
+    <div class="section-title">${node.type === "root" ? "In this session" : "Inside it"} <span class="section-more">${children.length}${progress}</span> ${tallyHtml(below.flatMap(nodeChanges))}</div>
+    <div class="cell-line">${rows.join("")}</div>`;
 }
 
 function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
   const related = doc.links.filter((l) => l.from === node.id || l.to === node.id);
   if (related.length === 0) return "";
   return `
-    <div class="section-title">Concept & Data Flow Links (${related.length})</div>
+    <div class="section-title">Linked to <span class="section-more">${related.length}</span></div>
     ${related
       .map((l) => {
         const isOut = l.from === node.id;
@@ -198,7 +199,7 @@ function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
         const otherLabel = doc.nodes[otherId]?.label || otherId;
         return `
           <button class="link-item" data-jump-node="${escXml(otherId)}" data-focus="link:${escXml(l.id)}">
-            <span class="link-item-line"><b>${isOut ? "──[" + escXml(l.label) + "]──▶" : "◀──[" + escXml(l.label) + "]──"}</b> ${escXml(otherLabel)}</span>
+            <span class="link-item-line">${isOut ? `<span class="link-verb">${escXml(l.label)} →</span> ${escXml(otherLabel)}` : `${escXml(otherLabel)} <span class="link-verb">→ ${escXml(l.label)}</span>`}</span>
             ${l.notes ? `<span class="link-item-notes">${escXml(l.notes)}</span>` : ""}
           </button>
         `;
@@ -210,18 +211,18 @@ function linksHtml(doc: MindmapDocument, node: MindmapNode): string {
 /** One task in the Now / Next summary: a button that shows it on the map, with its notes when they say why. */
 function nowNextRow(task: TaskNode, label: string) {
   return `
-    <button class="link-item now-next-item ${toneClass(task.status)}" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
-      ${taskLineHtml(task, label)}
-      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}
+    <button class="link-item now-next-item" data-jump-node="${escXml(task.id)}" data-focus="now:${escXml(task.id)}">
+      ${miniCell(lookOf(task), task.id)}<span>${taskLineHtml(task, label)}
+      ${task.status === "blocked" && task.notes ? `<span class="link-item-notes">${escXml(truncate(task.notes, 200))}</span>` : ""}</span>
     </button>`;
 }
 
 /** Where the session stands: what's blocked and why, what the agent is doing, and what's next. */
 function nowNextHtml(doc: MindmapDocument): string {
   const summary = nowNext(doc);
-  if (summary.done) return `<div class="section-title">Now / Next</div><div class="now-next-done">✔ Every task is completed.</div>`;
+  if (summary.done) return `<div class="section-title">Now and next</div><div class="now-next-done">Every step is done.</div>`;
   const rows = nowNextTasks(summary).map(({ task, label }) => nowNextRow(task, label));
-  return rows.length ? `<div class="section-title">Now / Next</div>${rows.join("")}` : "";
+  return rows.length ? `<div class="section-title">Now and next</div><div class="cell-line">${rows.join("")}</div>` : "";
 }
 
 /** The answer box on screen, if there is one. */
@@ -309,6 +310,19 @@ function taskReplyHtml(doc: MindmapDocument, node: MindmapNode): string {
   return replyHtml(doc.id, node.id, node);
 }
 
+/** What kind of thing a node is, in words: "Component", "Data flow". */
+const kindName = (node: MindmapNode): string => {
+  const words = node.type === "root" ? "session" : node.type.replace("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** The line under the Inspector's title: how a step stands, or what kind of thing it is. */
+function stateText(node: MindmapNode): string {
+  if (!isTask(node)) return kindName(node);
+  const status = { planned: "Planned", in_progress: "Working on it now", completed: "Done", blocked: "Needs you" }[node.status];
+  return [status, timeAgo(node.updatedAt)].filter(Boolean).join(", ");
+}
+
 function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
   const findHit = matchingFile(node, state.mapQuery);
   const rows = node.files.map((f): FileRow => ({ path: f.path, autoDetected: isAutoDetected(f), html: () => fileItemHtml(f, { findHit: f.path === findHit }) }));
@@ -321,20 +335,20 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
 
   return `
     ${breadcrumbHtml(doc, node)}
-    <div class="inspector-card">
-      <div class="inspector-title">${escXml(node.label)}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;">
-        <span class="type-tag ${toneClass(node.type)}">${escXml(TYPE_BADGES[node.type] || node.type)}</span>
-        ${isTask(node) ? `<span class="status-tag ${toneClass(node.status)}">${escXml(node.status.replace("_", " "))}</span>` : ""}
+    ${node.type === "root" ? "" : `<div class="inspector-card">
+      ${nodeCell(node)}
+      <div class="inspector-about">
+        <div class="inspector-title">${escXml(node.label)}</div>
+        <div class="inspector-state ${isTask(node) && node.status === "blocked" ? "hot-state" : ""}">${escXml(stateText(node))}</div>
         <button class="copy-id" data-copy="${escXml(node.id)}" data-focus="copy-id" title="Copy this ID, to point an agent at the node">ID: <code>${escXml(node.id)}</code> ⧉</button>
       </div>
-    </div>
+    </div>`}
 
     ${node.type === "root" ? nowNextHtml(doc) : ""}
 
     ${
       node.notes
-        ? `<div class="section-title">Agent Thinking / Notes</div>
+        ? `<div class="section-title">Notes</div>
            <div class="notes-box">${escXml(node.notes)}</div>`
         : ""
     }
@@ -345,7 +359,7 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
 
     ${linksHtml(doc, node)}
 
-    <div class="section-title">Files & Changes on Node (${node.files.length}) ${tallyHtml(nodeChanges(node))}</div>
+    <div class="section-title">Files <span class="section-more">${node.files.length}</span> ${tallyHtml(nodeChanges(node))}</div>
     ${node.files.length ? editorPickerHtml() : ""}
     ${fileFilterHtml(node.files.length)}
     <div id="file-list">${filesHtml}</div>
@@ -355,7 +369,7 @@ function inspectorHtml(doc: MindmapDocument, node: MindmapNode): string {
 function changesHtml(doc: MindmapDocument): string {
   const fileMap = aggregateFiles(Object.values(doc.nodes));
   if (fileMap.size === 0) {
-    return `<div style="color:var(--muted);font-size:12.5px;">No files have been logged yet. Use <code>log_file_touch</code> or click <b>⎇ Sync Git</b>.</div>`;
+    return `<div style="color:var(--muted);font-size:12.5px;">No files have been logged yet. Use <code>log_file_touch</code> or click <b>Sync Git</b>.</div>`;
   }
 
   const all = [...fileMap.values()].sort((a, b) => b.touch.timestamp.localeCompare(a.touch.timestamp));

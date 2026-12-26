@@ -2470,7 +2470,7 @@ describe("viewer page", () => {
       await page.settle();
       expect(page.document.activeElement?.id).toBe("peek");
       expect(peek()?.querySelector(".peek-message")).toBeNull();
-      expect(peek()?.textContent).toContain("Now / Next");
+      expect(peek()?.textContent).toContain("Now and next");
     });
   });
 
@@ -2730,7 +2730,7 @@ describe("viewer page", () => {
       const page = openViewer({ docs: [plan("mm_one")] });
       await page.settle();
       const rows = [...page.document.querySelectorAll(".now-next-item")].map((el) => [el.getAttribute("data-jump-node"), el.querySelector(".now-next-label")?.textContent]);
-      expect(rows).toEqual([["mm_one_phase", "◐ Now"], ["mm_one_first", "○ Next"]]);
+      expect(rows).toEqual([["mm_one_phase", "Now:"], ["mm_one_first", "Next:"]]);
 
       page.click('.now-next-item[data-jump-node="mm_one_first"]');
       await page.settle();

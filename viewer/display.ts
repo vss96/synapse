@@ -4,6 +4,7 @@ import { CHANGE_KINDS as KIND_ORDER, isChangeKind, type ChangeKind, type FileAct
 import { touchChanges } from "../src/model/file-stats.js";
 import type { CodeChange, MindmapNode } from "../src/model/schema.js";
 import { escXml } from "./dom.js";
+import { miniCell } from "./mini-cell.js";
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   planned: "○ Planned",
@@ -14,9 +15,9 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
 
 /** Just the status's glyph, for lists where the word on every row would drown out the labels. */
 export function statusIconHtml(status: TaskStatus): string {
-  const [glyph = "", ...words] = STATUS_LABELS[status].split(" ");
-  const name = words.join(" ");
-  return `<span class="status-icon ${toneClass(status)}" role="img" aria-label="${name}" title="${name}">${glyph}</span>`;
+  const [, ...words] = STATUS_LABELS[status].split(" ");
+  const look = status === "blocked" ? "hot" : status === "in_progress" ? "now" : status === "completed" ? "done" : "next";
+  return miniCell(look, status, words.join(" "), "status-icon");
 }
 
 export const TYPE_BADGES: Partial<Record<NodeType, string>> = {

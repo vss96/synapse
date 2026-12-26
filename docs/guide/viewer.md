@@ -12,15 +12,15 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 
 | Area | What it shows |
 |---|---|
-| Header | The sessions toggle (☰), the **Overview** button, the name of the open session (also on the browser tab), the **Live** indicator, the view switcher, the task progress bar, the **Sync Git**, **Refresh**, and **Open** buttons, and the side panel toggle (◨) |
-| Left: Sessions | Every mindmap, grouped by repository or as one list, most recently updated first |
-| Under the header: timeline | The open session over time: see [Timeline](#timeline) |
-| Center: canvas | The plan tree and/or the code mental model |
-| Right: sidebar | The **Inspector**, **Changes**, and **Activity** tabs |
+| Top | The Synapse logo, which opens the [overview](#overview). **Reconnecting…** appears beside it if the viewer loses its connection to the viewer server |
+| Left: Sessions | The **Overview** button, and every mindmap, grouped by repository or as one list, most recently updated first. **Refresh**, **Open file** and **Notify me** are at the bottom |
+| Center, top: timeline | The open session over time: see [Timeline](#timeline) |
+| Center: canvas | The plan and/or the code mental model, with the find box and the view switcher over it |
+| Right: sidebar | The open session's name and progress, **Sync Git**, and the **Inspector**, **Changes**, and **Activity** tabs |
 
 ## Overview
 
-Click **⊞ Overview** in the header, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Each session is a row of cells: its steps from left to right, with the current one the largest and brightest. Steps that don't fit are counted, for example **9 Earlier steps** and **+4 Later steps**. Finished sessions are grey. Sessions that aren't archived are sorted into four lanes, one under the other, and a lane with no sessions isn't shown:
+Click **Overview** above the session list, or the logo, or press <kbd>o</kbd>, to see every session's agent at once instead of one map. Each session is a row of cells: its steps from left to right, with the current one the largest and brightest. Steps that don't fit are counted, for example **9 Earlier steps** and **+4 Later steps**. Finished sessions are grey. Sessions that aren't archived are sorted into four lanes, one under the other, and a lane with no sessions isn't shown:
 
 | Lane | Sessions |
 |---|---|
@@ -39,7 +39,7 @@ The overview has its own link, `http://localhost:4040/#overview`, so you can kee
 
 ### Peek
 
-To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now / Next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
+To see where a session stands without opening it, focus its card and press <kbd>Space</kbd>, or click the **◨** button that appears on the card (always shown on touch screens). A panel opens beside the board, or along the bottom of a narrow window, with the session's repository and worktree, when it last changed, its [Now and next](#inspector) tasks (with a blocked task's notes in full), its last five activity entries other than auto-detected file changes, and an **Open session** button. It updates live.
 
 While it's open, the arrow keys move to another card and the panel follows: <kbd>↑</kbd> and <kbd>↓</kbd> go through the whole board, <kbd>←</kbd> and <kbd>→</kbd> jump to the previous or next lane. The arrow keys move between focused cards with the panel closed too. <kbd>Enter</kbd> opens the session, and <kbd>Space</kbd>, <kbd>Esc</kbd> or **✕** closes the panel. <kbd>Tab</kbd> moves from the peeked card into the panel, <kbd>Shift</kbd>+<kbd>Tab</kbd> goes back, and tabbing past the panel's last button carries on along the board. Screen readers hear which session is being peeked at. Clicking another card opens its session. Peeking doesn't count as seeing: the session keeps its [blue dot](#what-changed-since-you-last-looked).
 
@@ -50,7 +50,7 @@ You don't have to watch the overview to notice a stuck agent:
 - When a session you aren't looking at gets a blocked task, a message names the session and the task, with an **Open** button. A message also says when one finishes its last task.
 - The browser tab counts the sessions that are blocked, for example **(2 blocked) Synapse**, so you can see it from another tab.
 - A blocked session's row in the session list names its blocked task in red. Hover over it to read why.
-- For notifications on your desktop, click the bell (🔕) in the header and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. Click the bell (🔔) again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the bell.
+- For notifications on your desktop, click **Notify me** under the session list and allow them when the browser asks. While the viewer's tab is in the background, you then get a desktop notification when any session gets a blocked task or finishes, including the open one. Click it to go to that session. While the tab is in front, the message on the page is enough, so there's no notification. The button then says **Notifying you**: click it again to turn them off. The viewer remembers this setting. Browsers that can't show notifications don't show the button.
 
 ### When two sessions change the same file
 
@@ -71,13 +71,13 @@ It means only that both sessions changed the file, not that their changes confli
 
 ## Sessions
 
-Each mindmap is a session. Sessions are grouped by repository, so a repository and all of its git worktrees share one group, named after the main checkout. The group with the most recently updated session comes first, and sessions without a workspace go under **No repository**. Each row shows the title, active task, progress (completed/total tasks), number of files touched, and when it was last updated, plus the name of the worktree if the session ran in one. Hover over a group name to see the full path.
+Each mindmap is a session. Sessions are grouped by repository, so a repository and all of its git worktrees share one group, named after the main checkout. The group with the most recently updated session comes first, and sessions without a workspace go under **No repository**. Each row shows a neuron in the session's color, the title, the active task, the progress, the number of files touched, and when it was last updated, plus the name of the worktree if the session ran in one. The progress is a line of beads: filled for finished steps, larger and bright for the current one, hollow for those to come. With more than 10 steps, each bead stands for several. Hover over a group name to see the full path.
 
-The file count is the files an agent logged, followed by the ones found only by the workspace watcher or a git sync, for example `6 files · 240 auto`. Rows also show what needs your attention: a red **blocked** badge counts blocked tasks, and a green **done** badge marks a session with every task completed. An active task that hasn't changed for a day is dimmed, because the session has probably been abandoned.
+The file count is the files an agent logged, followed by the ones found only by the workspace watcher or a git sync, for example `6 files · 240 auto`. Rows also show what needs your attention: a session with a blocked task has a coral neuron and says **Needs you** with the task, and a session with every task completed is grey. An active task that hasn't changed for a day is dimmed, because the session has probably been abandoned.
 
 - **Groups**: click a group name to collapse or expand it. The viewer remembers which groups you collapsed.
-- **Pin**: hover over a session and click **Pin** to keep it at the top of the list, however recently the others were updated. Pinned sessions are listed in a **Pinned** group, in the order you pinned them, instead of in their repository's group, and each row names its repository. They also come first in the **◷ Recent** list, and first in their lane on the overview. Where there is no **Pinned** heading, a small pin marks them. Filter results stay newest first. **Unpin** puts a session back. **Archive N done** on a repository group leaves pinned sessions alone. An archived session leaves the **Pinned** group but keeps its pin, so **Undo** or **Restore** puts it back in its old place; deleting a session drops its pin. Pins are remembered in this browser.
-- **Recent**: click **◷ Recent** beside the filter to see every session in one list, newest first after any pinned ones, whichever repository it's from. Each row then names its repository as well. The viewer remembers this setting.
+- **Pin**: hover over a session and click **Pin** to keep it at the top of the list, however recently the others were updated. Pinned sessions are listed in a **Pinned** group, in the order you pinned them, instead of in their repository's group, and each row names its repository. They also come first in the **Recent** list, and first in their lane on the overview. Where there is no **Pinned** heading, a small pin marks them. Filter results stay newest first. **Unpin** puts a session back. **Archive N done** on a repository group leaves pinned sessions alone. An archived session leaves the **Pinned** group but keeps its pin, so **Undo** or **Restore** puts it back in its old place; deleting a session drops its pin. Pins are remembered in this browser.
+- **Recent**: click **Recent** beside the filter to see every session in one list, newest first after any pinned ones, whichever repository it's from. Each row then names its repository as well. The viewer remembers this setting.
 - **Archive**: hover over a session and click **Archive** to take it out of the list. A message offers **Undo**. If it was the open session, the next one in the list opens. Archiving hides a finished session without deleting it, and the agent can keep writing to it.
 - **Archive completed**: hover over a group name and click **Archive N done** to archive every finished session in the group at once. **Undo** brings them all back. Lists without groups don't have this button.
 - **Archived**: the button beside the filter shows how many sessions are archived. Click it to list them, with **Restore** and **Delete** on each one, and again to go back.
@@ -92,7 +92,7 @@ The file count is the files an agent logged, followed by the ones found only by 
 - **Unreadable sessions**: a mindmap file that can't be read, because of its permissions, damaged JSON, or not being a valid mindmap, is listed at the bottom of the sidebar with the reason. It can't be opened, but you can **Delete** it there, or the agent can remove it with [`delete_mindmap`](../reference/tools#delete-mindmap).
 - **Links**: the URL hash holds the session ID, for example `http://localhost:4040/#mm_Ab12Cd34`. Bookmark or share it to open that session directly, or paste it into an open viewer tab to switch to it. A link to a session that doesn't exist leaves the open session on screen and puts its URL back.
 - **Back and Forward**: each switch adds an entry to the browser's history, so these buttons step through the sessions you opened.
-- **☰** collapses the sidebar. The viewer remembers this setting. In narrow windows it opens the list as a drawer instead.
+- The handle on the edge of the list (**‹**) hides it, and shows it again. The viewer remembers this setting. In narrow windows it opens the list as a drawer instead.
 
 When an agent updates a session you aren't viewing, only its row changes. The canvas keeps showing the session you picked.
 
@@ -100,15 +100,15 @@ Live updates move the most recently updated sessions to the top, but not while y
 
 ## Views
 
-Use the view switcher in the header to pick what the canvas shows:
+Use the view switcher beside the find box to pick what the canvas shows:
 
 | View | Shows |
 |---|---|
-| **Split View (Plan + HLD)** | The plan tree and the code mental model side by side |
-| **Plan & Tasks** | The plan: tasks, their statuses, and the files attached to them |
-| **Code Mental Model (HLD)** | The architecture: components, data flows, decisions, hypotheses, and risks, with their labeled flow links |
+| **Split** | The plan tree and the code mental model side by side |
+| **Plan** | The plan: tasks, their statuses, and the files attached to them |
+| **Code** | The code mental model (HLD), or architecture: components, data flows, decisions, hypotheses, and risks, with their labeled flow links |
 
-Plan & Tasks and the HLD view each show one kind of node, plus the cards needed to connect them to the root, drawn faded. So a decision recorded under a task appears in the HLD view under a faded copy of that task, and a task nested in a component appears in the plan under a faded copy of that component. If a view has nothing to show but the root, a message on the canvas says so.
+**Plan** and **Code** each show one kind of node, plus the cards needed to connect them to the root, drawn faded. So a decision recorded under a task appears in **Code** under a faded copy of that task, and a task nested in a component appears in **Plan** under a faded copy of that component. If a view has nothing to show but the root, a message on the canvas says so.
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
@@ -185,7 +185,7 @@ The viewer remembers, in your browser, what each session looked like when you la
 
 ## Timeline
 
-The strip under the header shows the open session from when it started until now, or until its last activity once every task is completed or nothing has happened for a day. It shows where an agent spent its time and where it stalled:
+The strip over the map shows the open session from when it started until now, or until its last activity once every task is completed or nothing has happened for a day. It shows where an agent spent its time and where it stalled:
 
 - A **blue dot** marks a task starting, a **green dot** a task completing and a **red dot** a task getting blocked. Click a dot to select its task on the map.
 - A **red stretch** is how long a task stayed blocked, until its next status change or until now. Click it to select the task.
@@ -207,14 +207,14 @@ A file path or symbol matches every card that logged it, including the old names
 
 The viewer follows your system's light or dark setting.
 
-To keep room for the session name, the view switcher shows short names (**Split**, **Plan**, **HLD**) at 1600 pixels wide and below, and the toolbar shows icons only at 1400 and below. If the header still doesn't fit, it wraps onto a second row. When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panel with **◨** or <kbd>]</kbd>, and the legend with **ⓘ**. The legend starts closed in windows 1600 pixels wide or narrower, where it would cover part of the map. The viewer remembers what you choose for both. Clicking a card brings the side panel back.
+When the canvas is too narrow for the legend beside the zoom controls, the legend moves above them. To give the map the whole window, hide the side panels with the handles on their edges (or <kbd>]</kbd> for the right one), and the legend with **ⓘ**. The legend starts closed in windows 1600 pixels wide or narrower, where it would cover part of the map. The viewer remembers what you choose for both. Clicking a card brings the side panel back.
 
 Below 900 pixels wide, for example in a side pane next to your editor, the layout changes:
 
 - The Inspector, Changes, and Activity tabs move below the canvas.
-- **☰** opens the session list as a drawer over the canvas. Picking a session, clicking outside the drawer, or pressing <kbd>Esc</kbd> closes it.
+- The handle on the left edge opens the session list as a drawer over the canvas. Picking a session, clicking outside the drawer, or pressing <kbd>Esc</kbd> closes it.
 - **ⓘ** opens the legend above the controls.
-- **◨** or <kbd>]</kbd> hides the panel below the canvas.
+- The handle on its top edge, or <kbd>]</kbd>, hides the panel below the canvas.
 
 ## Keyboard
 
@@ -253,14 +253,14 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and L
 
 Click a node to inspect it. The Inspector shows:
 
-- **Now / Next**, on the session's root card only: where the session stands. It lists the blocked tasks with their notes, which usually say why, then the tasks in progress, then **Next**, the first planned task in the plan's order. A phase is left out when one of its steps is listed, and once every task is completed it says so. Click a row to go to that task.
+- **Now and next**, on the session's root card only: where the session stands. It lists the blocked tasks with their notes, which usually say why, then the tasks in progress, then **Next**, the first planned task in the plan's order. A phase is left out when one of its steps is listed, and once every task is completed it says so. Click a row to go to that task.
 - The node's parents, as links up to the root.
-- The label, type, status, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
-- **Agent Thinking / Notes**: the node's `notes`.
+- The label, status or type, and node ID. Agents use the ID in tool calls, so it's handy when you want to point the agent at a node. Click the ID to copy it.
+- **Notes**: the node's `notes`.
 - **Your answer**, on a task whose agent is waiting for one. See [Answering a waiting agent](#answering-a-waiting-agent).
-- **Child Nodes**: the nodes directly below it, with an icon for each task's status (**○** planned, **◐** in progress, **✔** completed, **✖** blocked), plus the progress and changes of the whole branch. Click one to jump to it.
-- **Concept & Data Flow Links**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
-- **Files & Changes on Node**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
+- **Inside it** (**In this session** on the root): the nodes directly below it, each with a small cell that looks as it does on the map, plus the progress and changes of the whole branch. Click one to jump to it.
+- **Linked to**: incoming and outgoing arrows with their labels. Click a link to jump to the node at the other end.
+- **Files**: every file attached to the node, with its action, line range, summary, and symbol-level changes. Long lists work like the [Changes tab](#changes-tab). Click **↗** to [open a file in your editor](#opening-files-in-your-editor).
 
 Selecting another node clears a file highlight.
 
@@ -325,14 +325,14 @@ Entries logged since you [last looked](#what-changed-since-you-last-looked) are 
 
 ## Sync Git
 
-**⎇ Sync Git** reads `git status` and `git diff` in the session's workspace and attaches every uncommitted change to the active task. This is the same as the agent calling [`sync_git_status`](../reference/tools#sync-git-status). Use it when the agent edited files without logging them. A message says how many files were synced, or that the working tree is clean. It only works for sessions that have a `workspacePath`, which the agent sets in `create_mindmap`. For other sessions, a message says so and nothing is synced. See [How It Works → Git sync](./how-it-works#git-sync-and-the-workspace-watcher) for details.
+**Sync Git**, beside the session's progress, reads `git status` and `git diff` in the session's workspace and attaches every uncommitted change to the active task. This is the same as the agent calling [`sync_git_status`](../reference/tools#sync-git-status). Use it when the agent edited files without logging them. A message says how many files were synced, or that the working tree is clean. It only works for sessions that have a `workspacePath`, which the agent sets in `create_mindmap`. For other sessions, a message says so and nothing is synced. See [How It Works → Git sync](./how-it-works#git-sync-and-the-workspace-watcher) for details.
 
 ## Other buttons
 
-- **↻ Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
-- **📁 Open** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge in the header shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
+- **Refresh** reloads the session list and the current mindmap. You rarely need it because updates arrive live.
+- **Open file** loads a mindmap JSON file from disk to view it, including an older one whose file edits list no changes. The file isn't copied into the data directory, so it has no URL of its own, doesn't update live, and can't use **Sync Git**. A **Local file** badge beside its name shows that you're looking at one, until you pick a session. A file that isn't a mindmap is refused, and whatever you had open stays open.
 
-The **Live** pill in the header changes to **Reconnecting…** if the viewer loses its connection to the viewer server.
+If the viewer loses its connection to the viewer server, **Reconnecting…** appears beside the logo until it's back.
 
 ## Ports
 

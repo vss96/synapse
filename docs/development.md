@@ -57,6 +57,7 @@ viewer/
   neuron-layout.ts  Where the neuron style puts steps, code and lines, and what it folds (pure, unit-tested)
   neuron-shape.ts  Cells and axons as SVG, repeatable by seed (pure, unit-tested)
   hue.ts           Each session's color (pure)
+  mini-cell.ts     Small neurons and progress beads for the panels
   measure.ts       Measuring text for the parts drawn in SVG
   fonts/           The page's font, Sora, and its license (SIL Open Font License)
   sidebar.ts       The Inspector, Changes and Activity tabs
@@ -65,7 +66,7 @@ viewer/
   board-draw.ts    Drawing one session's row on it, its question and the synapse to another session
   board-cells.ts   Which steps fit in a row, and which rows go side by side (pure, unit-tested)
   peek.ts          The panel that shows where a session on the overview stands, without opening it
-  notify.ts        Desktop notifications, behind the bell in the header
+  notify.ts        Desktop notifications, behind the button under the session list
   find.ts          The find box
   minimap.ts       The small drawing of the map at the top right of the canvas
   panels.ts        Showing and hiding the session list, sidebar and legend
@@ -76,7 +77,7 @@ viewer/
   command-menu.ts  The command menu (⌘K)
   command-match.ts  Matching the command menu's entries (pure, unit-tested)
   shortcuts.ts     The keyboard shortcuts dialog; keep it in step with the Keyboard table in the viewer guide
-  timeline-bar.ts  The timeline strip under the header
+  timeline-bar.ts  The timeline strip over the map
   display.ts       Labels, glyphs, tones and tallies
   activity-text.ts  Taking apart activity messages for display (pure, unit-tested)
   dom.ts           DOM and text helpers
@@ -102,7 +103,7 @@ viewer/
   answer.ts        What the answer box knows: who is waiting, what you typed and what became of it (pure, unit-tested)
   answer-send.ts   Sending an answer, from the Inspector or the overview
   peek-nav.ts      Where the arrow keys go on the overview board (pure, unit-tested)
-  session-parts.ts Now / Next and activity entries, shared by the Inspector and peek
+  session-parts.ts Now and next and activity entries, shared by the Inspector and peek
   timeline.ts      A session over time: status changes, blocked and quiet stretches (pure, unit-tested)
   editor-link.ts   Links that open a file in a code editor (pure, unit-tested)
   local-file.ts    Checking a mindmap file opened from disk (pure, unit-tested)

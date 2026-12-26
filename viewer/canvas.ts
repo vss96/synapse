@@ -306,7 +306,7 @@ const overlayObserver = new ResizeObserver(() => {
 // Pointer events, so touch and pen pan the canvas too. Capture keeps the drag going outside it. Only the
 // pointer that started a drag moves it, or a second finger would make the canvas jump between the two.
 viewport.addEventListener("pointerdown", (e) => {
-  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .run-group, .flow-label, .canvas-bottom, .map-search, .minimap"))) return;
+  if (panning !== null || (e.target instanceof Element && e.target.closest(".node-group, .run-group, .flow-label, .canvas-bottom, .map-top > *, .minimap"))) return;
   panning = e.pointerId;
   startX = e.clientX; startY = e.clientY;
   startTx = camera.tx; startTy = camera.ty;

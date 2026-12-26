@@ -57,7 +57,7 @@ For agents that support skills, the repository includes a ready-made one at [`.a
 ## Tips for useful mindmaps
 
 - **Keep plan steps coarse.** Four to eight steps read better than thirty. Add sub-tasks with `add_node` when a step turns out to be big.
-- **Use `notes` for reasoning.** The Inspector shows them under "Agent Thinking / Notes". That's where hypotheses, trade-offs, and reasons for a status go.
+- **Use `notes` for reasoning.** The Inspector shows them under "Notes". That's where hypotheses, trade-offs, and reasons for a status go.
 - **Log one `changes` entry per symbol.** `fix validateToken` plus `test "rejects expired tokens"` tells the reviewer much more than "modified auth.ts".
 - **Attach files to concepts too.** Passing `files` to a `map_architecture` node links a component to the code that implements it, and the viewer highlights it alongside the tasks.
 - **Mark blocked steps.** Use `status: "blocked"` with a note explaining why, so a person can unblock it. When only they can, use `wait_for_answer` instead, so they can answer from the viewer.
