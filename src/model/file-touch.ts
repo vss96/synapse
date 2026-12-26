@@ -1,8 +1,10 @@
 import { combineTouches } from "./file-stats.js";
+import { isFinished } from "./board-steps.js";
 import { isTask } from "./kinds.js";
 import { attachChild, createChild } from "./node.js";
 import { ROOT_ID, type FileTouch, type MindmapDocument, type MindmapNode, type NodeId } from "./schema.js";
 
+export { isFinished } from "./board-steps.js";
 export { combineTouches, mergeChanges } from "./file-stats.js";
 
 /** Every path that a node in the mindmap has a file touch for. */
@@ -40,12 +42,6 @@ export function upsertFileTouches(node: MindmapNode, touches: readonly FileTouch
 
 export function upsertFileTouch(node: MindmapNode, touch: FileTouch): void {
   upsertFileTouches(node, [touch]);
-}
-
-/** Whether a mindmap's work is done: it has tasks and all are completed. With no tasks, it hasn't started. */
-export function isFinished(doc: MindmapDocument): boolean {
-  const tasks = Object.values(doc.nodes).filter(isTask);
-  return tasks.length > 0 && tasks.every((n) => n.status === "completed");
 }
 
 /** Whether the workspace watcher records into a mindmap, so whether the mindmap can take it over. */

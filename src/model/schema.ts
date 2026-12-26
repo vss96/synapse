@@ -144,6 +144,18 @@ export const ActivityEntry = z.object({
 });
 export type ActivityEntry = z.infer<typeof ActivityEntry>;
 
+/** What the agent says about its finished work, for whoever reviews and merges it (see handoff.ts). Its own claims: nothing checks them. */
+export const Handoff = z.object({
+  writtenAt: Timestamp,
+  outcome: Text,
+  /** What a person has to decide, do or check before the work is merged. */
+  toSettle: z.array(z.object({ text: Text, detail: z.string().optional(), /** May refer to a node that has since been removed. */ nodeId: NodeId.optional() })),
+  /** What the agent decided that the user might have decided differently. */
+  choices: z.array(z.object({ text: Text, insteadOf: z.string().optional(), detail: z.string().optional(), nodeId: NodeId.optional() })),
+  readFirst: z.array(z.object({ path: Text, why: z.string().optional() })),
+});
+export type Handoff = z.infer<typeof Handoff>;
+
 /**
  * Structural rules the types alone can't express: one root, every node reachable from it,
  * parent and child pointers agreeing, and links between existing nodes.
@@ -221,6 +233,8 @@ export const MindmapDocument = z
     archivedAt: Timestamp.optional(),
     nodes: z.record(NodeId, MindmapNode),
     links: z.array(MindmapLink),
+    /** Replaced each time the agent writes one. Absent if it never did. */
+    handoff: Handoff.optional(),
     /** Newest first, capped at 100 entries (see `recordActivity`). */
     activityLog: z.array(ActivityEntry).max(100),
   })
@@ -283,6 +297,14 @@ export interface BoardSteps {
   current: NodeId;
 }
 
+/** How much a finished session left for you, as the board and the session list say it. */
+export interface HandoffCounts {
+  /** The agent wrote a handoff. Without one, `settle` counts the risks it recorded and `notes` its other notes. */
+  written: boolean;
+  settle: number;
+  notes: number;
+}
+
 /** Summary of a stored mindmap, as listed by the store and the viewer's session list. */
 export interface MindmapListItem {
   id: MindmapId;
@@ -304,6 +326,8 @@ export interface MindmapListItem {
   blockedNote?: string;
   /** The steps the overview board draws. Not for a session without tasks. */
   steps?: BoardSteps;
+  /** Only for a finished session that left something to look at. */
+  handoff?: HandoffCounts;
   /** The newest activity entry's message, cut to a bounded length. */
   lastActivity?: string;
   fileCount: number;

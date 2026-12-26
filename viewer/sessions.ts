@@ -1,9 +1,10 @@
 /** The left-hand session list, and opening sessions. */
 
 import type { MindmapDocument, MindmapList, MindmapListItem, QuestionViews } from "../src/model/schema.js";
-import { requestFreshView } from "./canvas.js";
+import { isFinished as isDone } from "../src/model/board-steps.js";
+import { requestFreshView, showMap } from "./canvas.js";
 import { loadCollapsed } from "./collapse.js";
-import { fileCountText } from "./display.js";
+import { fileCountText, handoffText } from "./display.js";
 import { hueOf } from "./hue.js";
 import { miniCell, progressBeads, sessionLook } from "./mini-cell.js";
 import { byId, errorMessage, escXml, serverJson, setHtml } from "./dom.js";
@@ -42,8 +43,16 @@ export function leaveSession(): void {
   if (state.currentDoc && state.currentId === state.currentDoc.id) markAllSeen(state.currentDoc);
 }
 
+/** The session on its way was just picked, even if it's the one that was open behind the overview. */
+let opening = false;
+
 export function loadMindmap(doc: MindmapDocument): void {
-  if (doc.id !== state.currentDoc?.id) {
+  const isNew = doc.id !== state.currentDoc?.id;
+  // A finished session opens on its handoff. One that finishes while you watch its map stays on the map.
+  if (isNew || opening) state.handoff = isDone(doc);
+  else if (!isDone(doc)) showMap(); // it's under way again
+  opening = false;
+  if (isNew) {
     requestFreshView();
     state.collapsed = loadCollapsed(doc.id);
     // A session opened for the first time has nothing new in it: there's nothing to compare with.
@@ -175,6 +184,7 @@ function sessionItemHtml(s: MindmapListItem, flat: boolean, overlapLine: string,
       </div>
       ${s.blockedTasks > 0 && !s.archivedAt ? `<div class="session-task blocked" ${s.blockedNote ? `title="${escXml(s.blockedNote)}"` : ""}>Needs you: ${escXml(needs(s))}</div>` : ""}
       ${s.activeTask && !s.archivedAt ? `<div class="session-task ${idle ? "idle" : ""}" ${idle ? `title="Idle: no update for ${escXml(timeAgo(s.updatedAt).replace(" ago", ""))}"` : ""}>Now: ${escXml(s.activeTask)}</div>` : ""}
+      ${s.handoff && !s.archivedAt ? `<div class="session-task ${s.handoff.written && s.handoff.settle ? "blocked" : ""}">${escXml(handoffText(s.handoff))}</div>` : ""}
       ${overlapLine}
       <div class="session-progress">
         ${progressBeads({ total: s.totalTasks, done: s.completedTasks, at: s.blockedTasks > 0 ? "hot" : s.activeTask ? "now" : null })}
@@ -463,6 +473,7 @@ async function showSession(id: string) {
   if (state.overview) requestFreshView();
   state.overview = false;
   state.currentId = id;
+  opening = true;
   state.localFile = null;
   resetSelection();
   closeDrawer();
@@ -584,6 +595,7 @@ export function openLocalFile(doc: MindmapDocument, fileName: string): void {
   state.overview = false;
   state.localFile = fileName;
   state.currentDoc = doc;
+  state.handoff = isDone(doc);
   state.currentId = "";
   state.collapsed = new Set();
   resetSelection();

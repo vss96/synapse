@@ -77,6 +77,7 @@ When an agent calls `wait_for_answer`, the task turns **blocked** with its quest
 | `unlink_nodes` | Remove links by `linkId`, or by `from` + `to` + optional `label` |
 | `update_plan_status` | Mark a task node `planned`, `in_progress`, `completed`, or `blocked`, and optionally start `nextNodeId` |
 | `wait_for_answer` | Ask the user a question and wait for them to answer it in the viewer |
+| `write_handoff` | Leave the user what to settle before merging, what was chosen without asking, and which files to read first |
 | `log_file_touch` | Attach a touched file (`path`, `action` incl. `rename` + `previousPath`, `lines`, `summary`) and symbol-level `changes` (`add`, `modify`, `fix`, `refactor`, `rename`, `remove`, `test`) to the active task or component node |
 | `sync_git_status` | Inspect `git status` & `git diff` in the workspace and auto-attach changed files (including staged renames) to the mindmap |
 | `get_plan_summary` | Render a Markdown dashboard of task progress (%), HLD concept count, and all touched files |

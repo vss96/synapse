@@ -15,7 +15,7 @@ The viewer is a local web page that draws every mindmap in your data directory. 
 | Top | The Synapse logo, which opens the [overview](#overview). **Reconnecting…** appears beside it if the viewer loses its connection to the viewer server |
 | Left: Sessions | The **Overview** button, and every mindmap, grouped by repository or as one list, most recently updated first. **Refresh**, **Open file** and **Notify me** are at the bottom |
 | Center, top: timeline | The open session over time: see [Timeline](#timeline) |
-| Center: canvas | The plan and/or the code mental model, with the find box and the view switcher over it |
+| Center: canvas | The [handoff](#handoff) of a finished session, or the plan and/or the code mental model, with the find box and the view switcher over it |
 | Right: sidebar | The open session's name and progress, **Sync Git**, and the **Inspector**, **Changes**, and **Activity** tabs |
 
 ## Overview
@@ -162,6 +162,26 @@ When you open a session or switch views, the canvas fits the whole map if its ca
 
 Picking something in the sidebar brings it into view: jumping along a link in the Inspector, clicking an Activity entry, clicking a file, or picking a change kind in the Changes tab. If the node you jump to is hidden in the current view, the view switches to the split view. If the cards are already in view at a readable size, the canvas stays put. Otherwise it pans to them, zooming out only as far as needed to show them all, or zooming in from a far zoomed-out view until they're readable.
 
+## Handoff
+
+A finished session, one with every task completed, opens on its handoff rather than its map: what there is for you to do before its work is merged.
+
+![Handoff of a finished session](../screenshots/handoff.png)
+
+- **Before you merge**: what the agent left for you to decide, do or check, such as failing tests or a problem it found and left alone. Below that are other sessions that [changed the same files](#when-two-sessions-change-the-same-file).
+- **Chosen without asking you**: what the agent decided that you might have decided differently, and what it chose against.
+- **Read these first**: the files that matter most, in reading order, with how many changes the agent logged in each. Click one to [open it in your editor](#opening-files-in-your-editor). **See every change** goes to the [Changes tab](#changes-tab).
+- **How it got here**: the plan's steps. A coral one has something to settle. Click a step to see it on the map.
+- **Also noted on the map**: the risks, decisions, and notes on steps that the agent recorded along the way.
+
+The agent has ended its turn by then, so you can't answer it here. **Copy a prompt to check** and **Copy a prompt to change** put a prompt on your clipboard to paste to any agent. It names the session, its folder and the point, and asks the agent to look into it and report back before changing anything.
+
+Everything on the page is what the agent said. Synapse doesn't run the tests or read the code, so it never says that something was verified.
+
+Agents write the handoff with [`write_handoff`](../reference/tools#write-handoff). Agents whose rules you pasted earlier need the [updated instructions](./agent-instructions). Without a handoff, the page is put together from the map and says so: the risks to settle, the decisions, the notes on steps, and the three files with the most changes.
+
+**See the map** goes to the map, and **Handoff** beside the view buttons comes back. When a session finishes while you're watching its map, you stay on the map. If the agent starts working again, the page gives way to the map. In the session list and on the overview, a finished session's row says, for example, **2 things to settle**, in red if the agent put them in a handoff. It says so until you archive the session.
+
 ## Minimap
 
 When part of the map is out of view, a small drawing of it appears at the top right of the canvas, so you don't lose track of where you are. Each card is a rectangle in the color of its status or concept type, and a blue outline marks the part you're looking at.
@@ -247,7 +267,7 @@ Press <kbd>?</kbd>, or click **?** in the controls or **⌨ Keyboard shortcuts**
 
 ## Command menu
 
-Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and Linux; on macOS that also works, except in a text box, where it deletes to the end of the line) and type part of a session's title, repository or status, or of an action such as "fit" or "legend". Pick with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>Enter</kbd>. Before you type, it lists your most recently updated sessions and then every action. It lists only what you can do right now: map actions are left out on the overview, and archived sessions aren't listed.
+Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and Linux; on macOS that also works, except in a text box, where it deletes to the end of the line) and type part of a session's title, repository or status, or of an action such as "fit" or "legend". Pick with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>Enter</kbd>. Before you type, it lists your most recently updated sessions and then every action. It lists only what you can do right now: map actions are left out on the overview and on a [handoff](#handoff), and archived sessions aren't listed.
 
 ## Inspector
 

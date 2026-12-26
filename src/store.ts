@@ -8,6 +8,8 @@ import { printablePath } from "./model/printable-path.js";
 import { changedPaths } from "./model/changed-paths.js";
 import { aggregateFiles, isFileEvent } from "./model/file-stats.js";
 import { isTask, type TaskStatus } from "./model/kinds.js";
+import { isFinished } from "./model/file-touch.js";
+import { handoffCounts } from "./model/handoff.js";
 import { boardSteps, latestWithStatus, tasksInOrder } from "./model/board-steps.js";
 import { MAX_QUESTION_LENGTH, MindmapDocument, MindmapId, now, type MindmapList, type MindmapListItem, type NodeId, type UnreadableMindmap } from "./model/schema.js";
 
@@ -307,6 +309,7 @@ function summarize(doc: MindmapDocument): MindmapListItem {
     blockedTask: blockedTask?.label,
     blockedNote: preview(blockedTask?.notes, MAX_QUESTION_LENGTH),
     steps: boardSteps(doc),
+    handoff: isFinished(doc) ? handoffCounts(doc) : undefined,
     lastActivity: preview(doc.activityLog[0]?.message),
     fileCount: files.length,
     loggedFileCount: files.filter((f) => !f.autoDetected).length,

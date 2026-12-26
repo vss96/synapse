@@ -24,6 +24,7 @@ import { isHighlighted, nodeById, render, selectNode, state } from "./state.js";
 
 // View Mode Switcher (Split / Plan / HLD)
 export function setViewMode(mode: ViewMode): void {
+  state.handoff = false;
   state.viewMode = mode;
   document.querySelectorAll<HTMLElement>("#view-switcher button").forEach((b) => {
     b.classList.toggle("active", b.dataset.mode === state.viewMode);
@@ -33,8 +34,16 @@ export function setViewMode(mode: ViewMode): void {
   render();
 }
 
+/** Leave a finished session's handoff for its map. The caller redraws. */
+export function showMap(): void {
+  if (!state.handoff) return;
+  state.handoff = false;
+  requestFreshView(); // it was hidden, so its camera has nothing to go on
+}
+
 /** Select a node picked in the sidebar and bring it into view, switching to the split view if this view hides it. */
 export function showNode(id: string): void {
+  showMap();
   selectNode(id);
   const node = state.currentDoc && nodeById(state.currentDoc, id);
   if (state.currentDoc && node) expandTo(state.currentDoc, node);
@@ -255,7 +264,7 @@ export function zoomToSelection(): void {
 
 // By position, not character: Shift+1 types a different character on each keyboard layout.
 document.addEventListener("keydown", (e) => {
-  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || !state.currentDoc || shortcutBlocked(e)) return;
+  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || state.overview || state.handoff || !state.currentDoc || shortcutBlocked(e)) return;
   if (e.code === "Digit1") fitView(true);
   else if (e.code === "Digit2") zoomToSelection();
   else return;

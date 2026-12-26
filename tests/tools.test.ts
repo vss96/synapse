@@ -504,6 +504,35 @@ describe("MCP tools integration", () => {
     assert.match(await fails("wait_for_answer", { mindmapId: created.mindmapId, nodeId, question: "  " }), /Invalid input/);
   });
 
+  it("asks for a handoff once every step is done, and saves it", async () => {
+    const created = await ackFrom("create_mindmap", { title: "Handoff", initialPlan: [{ label: "A" }, { label: "B" }] });
+    const [a, b] = created.nodes ?? [];
+    const base = { mindmapId: created.mindmapId };
+    const handoff = {
+      outcome: "It charges once",
+      toSettle: [{ text: "3 tests fail", nodeId: b?.id }],
+      choices: [{ text: "Key is the order id", insteadOf: "the cart id" }],
+      readFirst: [{ path: "src/a.ts" }],
+    };
+    assert.equal((await ackFrom("update_plan_status", { ...base, nodeId: a?.id, status: "completed" })).hint, undefined);
+    assert.match((await ackFrom("write_handoff", { ...base, ...handoff })).hint ?? "", /Still open: "B"/);
+    // Written early, but nothing was started since, so finishing doesn't ask for it again.
+    assert.equal((await ackFrom("update_plan_status", { ...base, nodeId: b?.id, status: "completed" })).hint, undefined);
+    await ok("update_plan_status", { ...base, nodeId: b?.id, status: "in_progress" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match((await ackFrom("update_plan_status", { ...base, nodeId: b?.id, status: "completed" })).hint ?? "", /write_handoff/);
+
+    const doc = await docFrom("write_handoff", { ...base, ...handoff, choices: [] });
+    assert.equal(doc.handoff?.outcome, "It charges once");
+    assert.deepEqual(doc.handoff?.choices, []);
+    assert.match(doc.activityLog[0]?.message ?? "", /1 to settle/);
+    assert.match(await ok("get_plan_summary", base), /To settle: 3 tests fail/);
+    assert.match(await fails("write_handoff", { ...base, ...handoff, toSettle: [{ text: "?", nodeId: "nope" }] }), /nope/);
+    assert.match(await fails("write_handoff", { ...base, outcome: "Done", toSettle: [] }), /Invalid input/);
+    const listed = (await store.list()).mindmaps.find((m) => m.id === created.mindmapId);
+    assert.deepEqual(listed?.handoff, { written: true, settle: 1, notes: 0 });
+  });
+
   it("names every render format in render_mindmap's description, which is all an agent sees", () => {
     const description = tools.find((t) => t.name === "render_mindmap")?.description ?? "";
     for (const format of RENDER_FORMATS) assert.ok(description.includes(`${format} (`) || description.includes(`or ${format}`), format);

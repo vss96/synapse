@@ -37,3 +37,10 @@ As you complete each step and move to the next, call `update_plan_status` (`mind
 
 ## Ask the User (`wait_for_answer`)
 If you can't continue without an answer only the user can give, call `wait_for_answer` (`mindmapId`, `nodeId`, `question`). They answer in the Synapse viewer and the call returns it. While there's no answer yet, don't assume one: call again with the same arguments, and after about 30 minutes in total end your turn and ask in chat. Don't use it for anything you can decide or find out yourself.
+
+## Hand Off the Finished Work (`write_handoff`)
+Once every step is completed, call `write_handoff` (`mindmapId`, `outcome`, `toSettle`, `choices`, `readFirst`). The finished session opens on it in the Synapse viewer.
+- `toSettle`: what the user must decide, do or check before merging. Include failing, skipped or unrun tests, unfinished work, and problems you found and left. Say in `detail` how you know, e.g. `{ text: "3 tests in tests/webhooks fail", detail: "They look unrelated, but I did not run them on main", nodeId }`
+- `choices`: what you decided without asking that they might have decided differently, e.g. `{ text: "The key is the order id", insteadOf: "the cart id", detail: "Carts are reused" }`
+- `readFirst`: the few files that matter most for a review, in reading order, each with what to look for
+- Be candid: an empty list reads as nothing left to do.
