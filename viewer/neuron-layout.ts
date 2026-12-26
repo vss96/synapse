@@ -5,7 +5,7 @@
  * unit-tested without a DOM.
  */
 
-import { isConcept, isTask, type TaskStatus } from "../src/model/kinds.js";
+import { isConcept, isModelBranch, isTask, type TaskStatus } from "../src/model/kinds.js";
 import type { MindmapDocument, MindmapLink, MindmapNode, NodeId } from "../src/model/schema.js";
 import type { Box } from "./camera.js";
 import { ROOT, drawnChildren, isHldBranchNode, latestActiveTask, nodesInView, subtree, type ViewMode } from "./layout.js";
@@ -66,9 +66,9 @@ export interface NeuronLayout {
   context: Set<NodeId>;
   /** Cells that can fold, and how many each one hides (0 while it's unfolded). */
   branches: Map<NodeId, number>;
-  /** Where the title goes, and the heading over the code, if both parts are drawn. */
+  /** Where the title goes, and the heading over the code, if it needs one. */
   title: Box;
-  codeHeading: Point | null;
+  codeHeading: (Point & { node?: MindmapNode }) | null;
 }
 
 /** Fits a cell's text: up to `maxLines` lines no wider than `width`, at the size its label is drawn. */
@@ -170,7 +170,13 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
   const runs: FoldedRun[] = [];
   const connections: Connection[] = [];
   const branches = new Map<NodeId, number>();
-  const top = drawnChildren(doc, root, drawn);
+  // The branch map_architecture files the parts under is their heading, not a cell with all of them in its outline.
+  // Folded by hand, or linked or worked on like a part, it's drawn as one.
+  const isHeading = (n: MindmapNode) =>
+    isModelBranch(n) && !collapsed.has(n.id) && n.files.length === 0 && drawnChildren(doc, n, drawn).length > 0 && !doc.links.some((l) => l.from === n.id || l.to === n.id);
+  const underRoot = drawnChildren(doc, root, drawn);
+  const heading = underRoot.find(isHeading);
+  const top = underRoot.flatMap((n) => (n === heading ? drawnChildren(doc, n, drawn) : [n]));
   const steps = top.filter((n) => !isHldBranchNode(doc, n));
   const parts = top.filter((n) => isHldBranchNode(doc, n));
 
@@ -322,7 +328,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
   const wide = Math.max(...partBlocks.map((b) => b.w), PITCH);
   const count = Math.max(1, Math.min(partBlocks.length, Math.max(4, Math.min(7, Math.round(x / wide)))));
   const heights = Array.from({ length: count }, (_, i): number => (i % 2 ? 58 : 0)); // staggered, so level links pass between cells
-  const codeTop = planBottom + (steps.length && parts.length ? 92 : 0);
+  const codeTop = planBottom + (parts.length === 0 ? 0 : steps.length ? 92 : heading ? 50 : 0);
   const columnX = (i: number) => i * wide + PITCH / 2;
   // Parts tied to a step go first, so they get the row right under the plan.
   const stepIds = new Set<string>(steps.map((n) => n.id));
@@ -405,7 +411,7 @@ export function layoutNeurons(doc: MindmapDocument, mode: ViewMode, { collapsed 
     context,
     branches,
     title: { x: 0, y: 0, w: titleWidth, h: 46 },
-    codeHeading: steps.length && parts.length ? { x: 0, y: codeTop - 14 } : null,
+    codeHeading: parts.length && (steps.length || heading) ? { x: 0, y: codeTop - 14, ...(heading ? { node: heading } : {}) } : null,
   };
 }
 

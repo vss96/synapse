@@ -66,6 +66,8 @@ export interface NeuronScene {
   cellCount: number;
 }
 
+const headingBox = ({ x, y }: Point): Box => ({ x: x - 12, y: y - 24, w: 206, h: 34 });
+
 const PAD = 48;
 /** More above, where the find box covers the canvas. */
 const PAD_TOP = 84;
@@ -181,7 +183,7 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
   const [ox, oy] = [PAD - minX, PAD_TOP - minY];
   const shift = (b: Box): Box => ({ ...b, x: b.x + ox, y: b.y + oy });
 
-  const focusable = cellById.has(state.selectedNodeId) ? state.selectedNodeId : ROOT;
+  const focusable = cellById.has(state.selectedNodeId) || codeHeading?.node?.id === state.selectedNodeId ? state.selectedNodeId : ROOT;
   const root = doc.nodes[ROOT];
   if (root) {
     const tasks = Object.values(doc.nodes).filter(isTask);
@@ -247,8 +249,26 @@ function draw(doc: MindmapDocument, { cells, runs, connections, context, branche
     </g>`;
   }
 
+  const heading = codeHeading ? headingSvg(codeHeading) : "";
+  if (codeHeading?.node) {
+    const box = shift(headingBox(codeHeading));
+    boxes.set(codeHeading.node.id, box);
+    centers.set(codeHeading.node.id, { x: box.x + 40, y: box.y + box.h / 2 });
+  }
+
+  /** Over the code. As the branch the parts are filed under, it can be selected like a cell, for its notes. */
+  function headingSvg({ x, y, node }: NonNullable<NeuronLayout["codeHeading"]>): string {
+    const said = `<text class="map-heading" x="${x}" y="${y}">The code it touches</text>`;
+    if (!node) return said;
+    const box = headingBox({ x, y });
+    const selected = state.selectedNodeId === node.id;
+    return `<g class="node-group ${selected ? "selected" : ""} ${isHighlighted(node) ? "file-highlighted" : ""}" ${treeItem(node, 1, selected, focusable === node.id)}>
+      <title>${escXml(node.notes ? `${node.label}\n\n${node.notes}` : node.label)}</title>
+      <rect class="cell-halo" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="12"/><rect class="cell-hit" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/>${said}
+    </g>`;
+  }
+
   const labels = linkLabels(axons, [title, ...[...cells.values()].map((c) => c.box)]);
-  const heading = codeHeading ? `<text class="map-heading" x="${codeHeading.x}" y="${codeHeading.y}">The code it touches</text>` : "";
   const hue = hueOf(doc.id);
   return {
     size,

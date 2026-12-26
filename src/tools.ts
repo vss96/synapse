@@ -6,7 +6,7 @@ import { RENDER_FORMATS, render } from "./renderer.js";
 import { checkoutAt, ensureWorkspaceWatcher, inspectGitChanges, repoRoot, stopWorkspaceWatcher } from "./watcher.js";
 import { aggregateFiles } from "./model/file-stats.js";
 import { collectsWorkspaceChanges, fileTouchTarget, upsertFileTouch, upsertFileTouches } from "./model/file-touch.js";
-import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
+import { CHANGE_KINDS, FILE_ACTIONS, LINK_STYLES, NODE_TYPES, TASK_STATUSES, isConcept, isModelBranch, isTask, isTaskType, type ChildNodeType, type LinkStyle, type TaskStatus } from "./model/kinds.js";
 import { attachChild, createChild, reparent, retype } from "./model/node.js";
 import { printablePath } from "./model/printable-path.js";
 import {
@@ -415,9 +415,7 @@ const HLD_CONTAINER_LABEL = "Code Mental Model (HLD)";
 
 /** The branch HLD concepts go under by default: an existing mental-model component under the root, or a new one. */
 function hldContainer(doc: MindmapDocument): ChildNode {
-  const existing = Object.values(doc.nodes).find(
-    (n): n is ChildNode => n.type === "component" && n.parent === ROOT_ID && /mental model|hld|architecture/i.test(n.label),
-  );
+  const existing = Object.values(doc.nodes).find(isModelBranch);
   if (existing) return existing;
   const container = createChild({
     type: "component",

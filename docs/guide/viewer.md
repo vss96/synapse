@@ -112,7 +112,7 @@ Use the view switcher beside the find box to pick what the canvas shows:
 
 ![Code Mental Model view](../screenshots/hld-mental-model.png)
 
-The map is drawn as a network of neurons. The session's name is at the top left, the plan's steps run left to right under it, and the parts of the code they touch are below:
+The map is drawn as a network of neurons. The session's name is at the top left, the plan's steps run left to right under it, and the parts of the code they touch are below. If the agent filed those under one branch, as `map_architecture` does by default, **The code it touches** stands for that branch: click it for its notes. The map's cells:
 
 | On the map | What it means |
 |---|---|

@@ -9,7 +9,7 @@ import * as store from "../src/store.js";
 import { RENDER_FORMATS } from "../src/renderer.js";
 import { tools, type ToolResult } from "../src/tools.js";
 import { stopWorkspaceWatcher, watchedMindmap } from "../src/watcher.js";
-import { isTask } from "../src/model/kinds.js";
+import { isModelBranch, isTask } from "../src/model/kinds.js";
 import { z } from "zod";
 import { MindmapDocument, MindmapId, NodeId, ROOT_ID, type FileTouch, type MindmapNode, type TaskNode } from "../src/model/schema.js";
 import { emptyDoc } from "./fixtures.js";
@@ -466,6 +466,9 @@ describe("MCP tools integration", () => {
     assert.equal(afterHld.links.length, 1);
     assert.equal(afterHld.links[0]?.label, "emits events to");
     assert.equal(afterHld.links[0]?.style, "animated");
+    // The map draws the parts filed under this branch as parts of the code, not as one part's outline.
+    const branch = nodeOf(afterHld, Object.values(afterHld.nodes).find((n) => n.label === "API Gateway")?.parent ?? undefined);
+    assert.ok(isModelBranch(branch), `${branch.label} should be the model's branch`);
 
     // Moving an existing node keeps the tree consistent (it used to stay listed under its old parent)
     const workerId = Object.values(afterHld.nodes).find((n) => n.label === "Event Stream")?.id;

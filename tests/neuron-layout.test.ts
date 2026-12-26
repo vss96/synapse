@@ -50,6 +50,26 @@ describe("layoutNeurons", () => {
     expect(cell(layout, "api").r).toBeGreaterThan(cell(layout, "other").r);
   });
 
+  it("lays out the parts filed under map_architecture's branch as parts, with the branch as their heading", () => {
+    const doc = steps(emptyDoc(), 0, 1, 0);
+    const branch = addChild(doc, { type: "component", label: "Code Mental Model (HLD)", id: "hld" });
+    for (const id of ["api", "store", "ledger"]) addChild(doc, { type: "component", label: id, id, parent: branch.id });
+    doc.links.push({ id: LinkId.parse("l1"), from: NodeId.parse("api"), to: NodeId.parse("store"), label: "reads", style: "solid" });
+    for (const mode of ["all", "hld"] as const) {
+      const layout = lay(doc, {}, mode);
+      expect(layout.cells.has(branch.id)).toBe(false);
+      expect(layout.codeHeading?.node?.id).toBe(branch.id);
+      const parts = ["api", "store", "ledger"].map((id) => cell(layout, id));
+      expect(parts.map((p) => p.label)).toEqual(["below", "below", "below"]);
+      expect(new Set(parts.map((p) => p.x)).size).toBeGreaterThan(1);
+      expect(layout.connections.filter((c) => c.kind === "child")).toEqual([]);
+    }
+    // Folded by hand, or part of the flow itself, it's a cell like any other.
+    expect(cell(lay(doc, { collapsed: new Set([branch.id]) }), "hld").label).toBe("below");
+    doc.links.push({ id: LinkId.parse("l2"), from: NodeId.parse("s0"), to: branch.id, label: "changes", style: "solid" });
+    expect(lay(doc).cells.has(branch.id)).toBe(true);
+  });
+
   it("folds finished and far-off steps of a long plan, until they're opened", () => {
     const doc = steps(emptyDoc(), 6, 1, 6);
     const layout = lay(doc);
